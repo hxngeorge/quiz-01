@@ -118,7 +118,15 @@ obrien	O'Brien	Correct
 thebeatles	The Beatles	Correct
 2. Exact match. The tidied strings are the same: correct, as before.
 
-3. Near miss. The answer is one honest slip away, so the game asks "did you mean …?" with a yes/no instead of marking it wrong. The clock keeps running while the question is up — the help costs time, by design. Saying no leaves the answer exactly as it was typed.
+3. Near miss. The answer is one honest slip away, so instead of being marked wrong a small bubble appears under that answer box:
+
+┌──────────────────────────────────┐
+│ MOUNT OLYMUPS                    │
+└──────────────────────────────────┘
+  “MOUNT OLYMUPS” → “MOUNT OLYMPUS”   ✓  ✕
+✓ writes the suggested spelling into the box. ✕ leaves what they typed and won't ask about it again. They can also just retype it, which makes the bubble step aside. The clock keeps running the whole time — the correction is help, and help costs time, by design.
+
+Each answer box gets its own bubble, so on a multi-part question one part can be accepted while the other is refused.
 
 What counts as a slip:
 
@@ -130,7 +138,13 @@ Two guards keep this from handing out points it shouldn't:
 
 Nothing is ever corrected silently — a near miss always asks first.
 If what the player typed is exactly the right answer to another question in the same quiz, it is never offered as a correction. That isn't a typo, it's a different answer.
-On multi-part questions each part is judged on its own, so one part can be exactly right while the other is queried.
+This fixes typos, not synonyms
+The matching above only ever closes a gap of a letter or two. It will never accept Chinese for Mandarin, or JFK for John F. Kennedy — those are different words, not slips, and a matcher loose enough to join them would also accept Chinese for Japanese.
+
+Synonyms are your call, not the game's: list them in the answers cell, separated by commas.
+
+Mandarin, Chinese, Mandarin Chinese
+All three are then exactly right, and a typo in any of them still gets the bubble treatment (chinesse → Chinese). This is worth doing for any answer with a common second name, an abbreviation, or an English vs. local spelling.
 
 The admin panel
 Open admin.html (served the same way as the game — not double-clicked) and sign in with the password in firebase-config.js:
