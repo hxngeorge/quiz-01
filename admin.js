@@ -340,6 +340,19 @@ function questionDetailHtml(question, n) {
             '{className:\'muted\',textContent:\'Picture didn\\u2019t load: \' + this.src}))">';
   }
 
+  // The clip plays here too, so a bad link is caught before anyone plays it
+  if (question.media) {
+    const url = escapeHtml(question.media.url);
+    if (question.media.embed) {
+      body += '<iframe class="q-clip" src="' + url + '" title="Clip for Q' + n + '" ' +
+              'referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
+    } else if (question.media.kind === "audio") {
+      body += '<audio class="q-clip" src="' + url + '" controls preload="metadata"></audio>';
+    } else {
+      body += '<video class="q-clip" src="' + url + '" controls preload="metadata" playsinline></video>';
+    }
+  }
+
   if (question.type === "mcq") {
     const letters = ["A", "B", "C", "D"];
     body += question.options.map(function (opt, i) {
