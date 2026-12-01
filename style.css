@@ -1230,6 +1230,52 @@ ol {
   letter-spacing: 1px;
   color: var(--dim);
 }
+
+/* Audio/video questions: the same framed treatment as a picture. Width is
+   capped rather than height, so a 16:9 clip lands at about the height a
+   picture is allowed — leaving the answer area where it always is. */
+.q-media {
+  align-self: center;
+  width: 100%;
+  margin: 0;
+  padding: 6px;
+  background: #000;
+  border: 2px solid var(--white);
+}
+.q-media--video {
+  max-width: min(100%, 30cqi);
+}
+.q-media--audio {
+  max-width: min(100%, 46cqi);
+}
+.q-media__file,
+.q-media__embed {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+/* The display above is an author rule, so it would otherwise win over the
+   browser's own [hidden] default and leave the two unused players sitting
+   there at full size. Only one of the three is ever in play. */
+.q-media [hidden] {
+  display: none;
+}
+.q-media--video .q-media__file,
+.q-media--video .q-media__embed {
+  aspect-ratio: 16 / 9;
+}
+/* An audio embed (a clip on Drive or YouTube) still arrives as a video
+   player, just one with nothing to show — enough height for its controls. */
+.q-media--audio .q-media__embed {
+  height: clamp(54px, 7cqi, 80px);
+}
+.q-media__fail {
+  padding: 16px 22px;
+  font-family: var(--font-pixel);
+  font-size: clamp(8px, 1cqi, 12px);
+  letter-spacing: 1px;
+  color: var(--dim);
+}
 /* Short desktop windows have little spare height, so the picture gets a bit
    less and the answer boxes sit a little tighter */
 @media (min-width: 768px) and (max-height: 800px) {
@@ -1255,6 +1301,16 @@ ol {
      some of that space rather than pushing the answer box off screen. */
   .question--long ~ .q-image img {
     max-height: min(42cqi, 170px);
+  }
+  /* The desktop width caps are a share of a much wider glass — held to here
+     they'd leave a clip a couple of fingers wide. A phone has the height to
+     spare, so a clip simply takes the column. */
+  .q-media--video,
+  .q-media--audio {
+    max-width: 100%;
+  }
+  .q-media--audio .q-media__embed {
+    height: 80px;
   }
 }
 
@@ -1338,6 +1394,7 @@ ol {
 #screen-question.is-active .qbar      { animation: rise-in 260ms ease-out both; }
 #screen-question.is-active .question  { animation: rise-in 320ms ease-out 80ms both; }
 #screen-question.is-active .q-image   { animation: rise-in 320ms ease-out 120ms both; }
+#screen-question.is-active .q-media   { animation: rise-in 320ms ease-out 120ms both; }
 #screen-question.is-active .field     { animation: rise-in 320ms ease-out 200ms both; }
 #screen-question.is-active .option    { animation: rise-in 300ms ease-out both; }
 #screen-question.is-active .option:nth-child(1) { animation-delay: 160ms; }
