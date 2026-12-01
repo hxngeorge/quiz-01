@@ -341,9 +341,8 @@ function normalizeImageUrl(raw, n) {
   const link = cellText(raw);
   if (!link) return "";
 
-  const drive = link.match(/drive\.google\.com\/file\/d\/([\w-]+)/) ||
-                link.match(/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([\w-]+)/);
-  if (drive) return "https://lh3.googleusercontent.com/d/" + drive[1];
+  const drive = driveFileId(link);
+  if (drive) return "https://lh3.googleusercontent.com/d/" + drive;
 
   if (/^[a-z][a-z0-9+.-]*:/i.test(link) && !/^https?:/i.test(link)) {
     console.warn("SideQues — Q" + n + ': ignoring the image "' + link +
@@ -356,6 +355,63 @@ function normalizeImageUrl(raw, n) {
 /** Adds the picture to a question, if it has one. */
 function withImage(question, image) {
   if (image) question.image = image;
+  return question;
+}
+
+/** The file id out of any shape of Google Drive link, or "" if it isn't one. */
+function driveFileId(link) {
+  const match = link.match(/drive\.google\.com\/file\/d\/([\w-]+)/) ||
+                link.match(/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([\w-]+)/);
+  return match ? match[1] : "";
+}
+
+/** The video id out of any shape of YouTube link, or "" if it isn't one. */
+function youTubeId(link) {
+  const match = link.match(/youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)([\w-]{6,})/i) ||
+                link.match(/youtu\.be\/([\w-]{6,})/i);
+  return match ? match[1] : "";
+}
+
+/**
+ * Turns an audio or video cell into something playable, from any of three
+ * kinds of link:
+ *   - YouTube (any form, unlisted included) → its no-cookie embed player.
+ *   - Google Drive → Drive's own preview player. Note this is NOT the
+ *     rewrite images get: that one points at Google's image service, which
+ *     only ever serves pictures. The file must be shared as "anyone with
+ *     the link" either way.
+ *   - An https:// link or a file path like audio/q1.mp3 → played directly.
+ * The two embed kinds come back with embed:true, because they need an
+ * iframe rather than an <audio>/<video> tag.
+ * Returns null for a blank or unusable cell. Never throws: a clip is a
+ * bonus, and a typo in one shouldn't stop the quiz.
+ */
+function normalizeMediaUrl(raw, n, kind) {
+  const link = cellText(raw);
+  if (!link) return null;
+
+  const youTube = youTubeId(link);
+  if (youTube) {
+    return { kind: kind, embed: true, url: "https://www.youtube-nocookie.com/embed/" + youTube };
+  }
+
+  const drive = driveFileId(link);
+  if (drive) {
+    return { kind: kind, embed: true, url: "https://drive.google.com/file/d/" + drive + "/preview" };
+  }
+
+  if (/^[a-z][a-z0-9+.-]*:/i.test(link) && !/^https?:/i.test(link)) {
+    console.warn("SideQues — Q" + n + ': ignoring the ' + kind + ' "' + link +
+                 '" — it must be a YouTube or Google Drive link, an https:// link, ' +
+                 'or a file path like ' + kind + '/q1.' + (kind === "audio" ? "mp3" : "mp4"));
+    return null;
+  }
+  return { kind: kind, embed: false, url: link };
+}
+
+/** Adds the clip to a question, if it has one. */
+function withMedia(question, media) {
+  if (media) question.media = media;
   return question;
 }
 
@@ -423,6 +479,17 @@ function buildQuestion(row, n) {
   const pointValues = parsePointsCell(row[prefix + "points"], n);
   const image = normalizeImageUrl(row[prefix + "image"], n);
 
+  // A question gets at most one clip. Filling in both columns is a mistake
+  // rather than a request for two, so the audio one wins and the other is
+  // called out — quietly dropping it would look like the link was broken.
+  const audio = normalizeMediaUrl(row[prefix + "audio"], n, "audio");
+  const video = normalizeMediaUrl(row[prefix + "video"], n, "video");
+  if (audio && video) {
+    console.warn("SideQues — Q" + n + ": both the audio and video cells are filled in; " +
+                 "playing the audio one and ignoring the video.");
+  }
+  const media = audio || video;
+
   if (type === "text") {
     const answerParts = parseAnswerParts(row[prefix + "answers"], n);
 
@@ -437,7 +504,7 @@ function buildQuestion(row, n) {
       return { answers: answers, points: pointValues[i] };
     });
     const total = pointValues.reduce(function (sum, v) { return sum + v; }, 0);
-    return withImage({ text: text, type: "text", parts: parts, points: total }, image);
+    return withMedia(withImage({ text: text, type: "text", parts: parts, points: total }, image), media);
   }
 
   // Multiple choice: one right option, one points value
@@ -459,7 +526,9 @@ function buildQuestion(row, n) {
   if (correct === -1) {
     throw new Error("Q" + n + ": the answer doesn't match any of the four options");
   }
-  return withImage({ text: text, type: "mcq", options: options, correct: correct, points: pointValues[0] }, image);
+  return withMedia(
+    withImage({ text: text, type: "mcq", options: options, correct: correct, points: pointValues[0] }, image),
+    media);
 }
 
 /** All three questions from one row. */
@@ -775,6 +844,11 @@ function updateSoundButton() {
 function showScreen(id) {
   const next = document.getElementById(id);
   if (!next) return;
+
+  // Leaving the question behind — including for a verdict screen, the
+  // results, or a quit — takes its clip with it, rather than letting it
+  // play on underneath.
+  if (id !== "screen-question") stopQuestionMedia();
 
   flashScreen();
   playTransitionSound();
@@ -1371,6 +1445,7 @@ function showQuestion() {
   textEl.classList.toggle("question--long", q.text.length > 60);
   textEl.classList.toggle("question--xlong", q.text.length > 200);   // paragraph-length: smaller still, on wide screens
   showQuestionImage(q);
+  showQuestionMedia(q);
   showPartsHint(q);
 
   const textBox = document.getElementById("q-type-text");
@@ -1479,6 +1554,69 @@ function showQuestionImage(question) {
   img.onerror = function () { img.hidden = true;  note.hidden = false; };
   frame.hidden = false;
   img.src = question.image;
+}
+
+/**
+ * Shows this question's clip, if it has one, and gives it its source — which
+ * is also the moment anything starts downloading. Pictures are fetched for
+ * the whole quiz up front (startImagePreload), but a clip can be hundreds of
+ * times the size, so it waits until its own question is on screen, and even
+ * then only fetches its opening metadata (a few KB) until play is pressed.
+ * That much is worth fetching: it's what makes a dead link show up as
+ * "CLIP UNAVAILABLE" straight away rather than only once someone presses
+ * play, and it gives the player its running time.
+ */
+function showQuestionMedia(question) {
+  const frame = document.getElementById("q-media");
+  if (!frame) return;              // not on the player page
+
+  stopQuestionMedia();             // whatever the last question had, gone
+  const media = question.media;
+  if (!media) return;
+
+  frame.hidden = false;
+  frame.classList.toggle("q-media--audio", media.kind === "audio");
+  frame.classList.toggle("q-media--video", media.kind !== "audio");
+
+  if (media.embed) {
+    const embed = document.getElementById("q-media-embed");
+    embed.hidden = false;
+    embed.src = media.url;
+    return;
+  }
+
+  const player = document.getElementById(media.kind === "audio" ? "q-media-audio" : "q-media-video");
+  const note = document.getElementById("q-media-fail");
+  player.hidden = false;
+  player.onerror = function () { player.hidden = true; note.hidden = false; };
+  player.src = media.url;
+}
+
+/**
+ * Stops and unloads whatever was playing. Called whenever the question
+ * screen is left (see showScreen) — without it a clip would carry on
+ * playing underneath the verdict and results screens.
+ */
+function stopQuestionMedia() {
+  const frame = document.getElementById("q-media");
+  if (!frame) return;
+
+  ["q-media-audio", "q-media-video"].forEach(function (id) {
+    const player = document.getElementById(id);
+    player.pause();
+    player.removeAttribute("src");
+    player.load();                 // drops anything already buffered
+    player.hidden = true;
+  });
+
+  // For an embed there's no pause to call from out here — blanking the src
+  // is what actually stops a YouTube or Drive clip.
+  const embed = document.getElementById("q-media-embed");
+  embed.removeAttribute("src");
+  embed.hidden = true;
+
+  document.getElementById("q-media-fail").hidden = true;
+  frame.hidden = true;
 }
 
 /** Builds the four A/B/C/D buttons for a multiple-choice question. */
