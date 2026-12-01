@@ -1072,50 +1072,100 @@ ol {
   display: none;            /* takes no space until there's an error */
 }
 
-/* --- "Did you mean?" prompt ---
-   Sits under the submit button when a typed answer looks like a slip. Framed
-   in pink so it reads as the game interrupting, not as a result: nothing has
-   been scored yet at this point. */
-.confirm {
+/* --- "Did you mean?" bubble ---
+   One per answer box, tucked just under the box it belongs to, so on a
+   multi-part question there's no doubt which answer is being queried. Kept
+   deliberately quiet: this is an aside, not a verdict. */
+.answer-slot {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: clamp(10px, 1.4cqi, 16px);
-  background: #000;
-  box-shadow: inset 0 0 0 2px var(--pink);
+  gap: 6px;                 /* holds the bubble tight to its own box */
 }
-.confirm[hidden] {
+.answer-slot .input {
+  transition: border-color 120ms;
+}
+.answer-slot.has-hint .input {
+  border-color: var(--pink);
+}
+
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 5px 8px;
+  background: rgba(255, 45, 120, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 45, 120, 0.55);
+  animation: hint-in 140ms steps(3);
+}
+.hint[hidden] {
   display: none;            /* beats the rule above, which would show it */
 }
-.confirm__title {
-  font-family: var(--font-pixel);
-  font-size: clamp(8px, 0.95cqi, 12px);
-  letter-spacing: 1px;
-  color: var(--pink);
-}
-.confirm__list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.confirm__line {
+.hint__text {
+  flex: 1;
+  min-width: 0;
   font-family: var(--font-body);
-  font-size: clamp(18px, 2.2cqi, 28px);
+  font-size: clamp(15px, 1.7cqi, 21px);
+  line-height: 1.25;
   letter-spacing: 1px;
   color: var(--white);
+  overflow-wrap: anywhere;  /* a long latin name can't push the ticks off */
 }
-.confirm__row {
+.hint__acts {
   display: flex;
-  gap: 12px;
+  flex-shrink: 0;
+  gap: 4px;
 }
-.confirm__row > .btn {
-  flex: 1;
-}
-.confirm__note {
-  font-family: var(--font-pixel);
-  font-size: clamp(7px, 0.8cqi, 10px);
-  letter-spacing: 1px;
+.hint__btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1;
   color: var(--dim);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+  transition: color 100ms, background 100ms;
+}
+.hint__btn--yes:hover,
+.hint__btn--yes:focus-visible {
+  color: var(--green);
+  background: rgba(57, 255, 20, 0.12);
+}
+.hint__btn--no:hover,
+.hint__btn--no:focus-visible {
+  color: var(--pink);
+  background: rgba(255, 45, 120, 0.12);
+}
+.hint__btn:active {
+  transform: translate(1px, 1px);
+}
+/* On a touch screen the ticks stay this small to look at, but the area that
+   actually takes the tap is grown well past them — mis-tapping "keep what I
+   typed" when you meant "use this spelling" would cost a real answer. */
+@media (pointer: coarse) {
+  .hint__btn {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    font-size: 19px;
+  }
+  .hint__btn::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+  }
+  .hint__acts {
+    gap: 8px;
+  }
+}
+
+@keyframes hint-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to   { opacity: 1; transform: none; }
 }
 
 /* --- Thin divider line --- */
@@ -1212,6 +1262,8 @@ ol {
   display: grid;
   gap: 10px;
   grid-template-columns: 1fr;
+  /* a bubble under one box must not stretch the box beside it */
+  align-items: start;
 }
 .answer-inputs--multi {
   grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
