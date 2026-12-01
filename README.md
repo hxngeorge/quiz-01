@@ -106,6 +106,32 @@ A link that won't play shows "CLIP UNAVAILABLE" and the question can still be an
 
 If you never set SHEET_ID, or the Sheet can't be reached, the game quietly falls back to its three built-in sample questions, and says so on screen.
 
+How typed answers are marked
+Players were losing points to slips that aren't wrong answers, so marking a typed answer happens in three steps.
+
+1. Tidied up, silently. Before anything is compared, both the typed answer and the accepted one lose their capitals, accents, apostrophes, hyphens and stray spacing. None of these ever costs a point or interrupts the game:
+
+Player types	Accepted answer	Result
+ PARIS	Paris	Correct
+jose maria	José-María	Correct
+obrien	O'Brien	Correct
+thebeatles	The Beatles	Correct
+2. Exact match. The tidied strings are the same: correct, as before.
+
+3. Near miss. The answer is one honest slip away, so the game asks "did you mean …?" with a yes/no instead of marking it wrong. The clock keeps running while the question is up — the help costs time, by design. Saying no leaves the answer exactly as it was typed.
+
+What counts as a slip:
+
+A dropped, doubled or swapped letter always does — lincon, lincolnn and linconl are all offered as Lincoln.
+A letter typed in place of another only does when the two keys sit together on a QWERTY keyboard, or are both vowels (y counts, so Tokio is offered as Tokyo). einstxin is not offered as Einstein — x is nowhere near e, so it reads as a different word rather than a slip.
+Answers under three letters are never forgiven; a typo is too much of the word.
+Longer answers (8+ letters) may carry two slips, as long as the first letter still matches and the length is within one.
+Two guards keep this from handing out points it shouldn't:
+
+Nothing is ever corrected silently — a near miss always asks first.
+If what the player typed is exactly the right answer to another question in the same quiz, it is never offered as a correction. That isn't a typo, it's a different answer.
+On multi-part questions each part is judged on its own, so one part can be exactly right while the other is queried.
+
 The admin panel
 Open admin.html (served the same way as the game — not double-clicked) and sign in with the password in firebase-config.js:
 
