@@ -179,6 +179,24 @@
                       <img id="q-image-img" alt="Picture for this question" decoding="async">
                       <figcaption class="q-image__fail" id="q-image-fail" hidden>IMAGE UNAVAILABLE</figcaption>
                     </figure>
+
+                    <!-- Optional clip for this question (from the Sheet's audio
+                         or video column). Exactly one of these three is used at
+                         a time, and nothing is given a src until the question is
+                         actually on screen — see showQuestionMedia() in app.js.
+                         Nothing ever autoplays: the player presses play when
+                         they've read the question, which also gives the clip a
+                         moment to buffer. -->
+                    <figure class="q-media" id="q-media" hidden>
+                      <audio class="q-media__file" id="q-media-audio" controls preload="metadata" hidden></audio>
+                      <video class="q-media__file" id="q-media-video" controls preload="metadata" playsinline hidden></video>
+                      <iframe class="q-media__embed" id="q-media-embed" hidden
+                              title="Clip for this question"
+                              referrerpolicy="strict-origin-when-cross-origin"
+                              allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+                              allowfullscreen></iframe>
+                      <figcaption class="q-media__fail" id="q-media-fail" hidden>CLIP UNAVAILABLE</figcaption>
+                    </figure>
                   </div>
 
                   <!-- Group 2: the answer boxes and the submit button stay together -->
