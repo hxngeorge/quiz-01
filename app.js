@@ -1459,6 +1459,8 @@ function showQuestion() {
     mcqBox.hidden = true;
     textBox.hidden = false;
     document.getElementById("answer-error").textContent = "";
+    document.getElementById("answer-confirm").hidden = true;
+    setAnswerEntryDisabled(false);
     buildAnswerInputs(partsOf(q).length);
   }
 }
@@ -1653,16 +1655,209 @@ function disableOptions() {
   });
 }
 
-/** Trims, lower-cases and tidies spacing, so "  Paris " matches "paris". */
+/* ---- Forgiving answer matching -----------------------------------------
+   Players were losing points to slips that aren't wrong answers: a capital
+   letter, a stray hyphen, two letters typed the wrong way round. Matching
+   now runs in three steps:
+
+     1. Tidy up    — case, spacing, accents and incidental punctuation are
+                     stripped from both sides. These never cost a point and
+                     never interrupt: "  josé-maria " matches "Jose Maria".
+     2. Exact      — the tidied strings match. Correct, silently, as before.
+     3. Near miss  — one typo-shaped edit away. The player is asked to
+                     confirm rather than being given it, and the clock keeps
+                     running, so the help costs them time.
+
+   Anything further out is wrong, exactly as it was.
+------------------------------------------------------------------------- */
+
+/**
+ * Trims, lower-cases and tidies an answer so that the things nobody should
+ * lose a point over are gone before anything is compared.
+ */
 function normalizeAnswer(value) {
-  return String(value).trim().toLowerCase().replace(/\s+/g, " ");
+  return String(value)
+    .normalize("NFD")                   // split accented letters from their marks
+    .replace(/[̀-ͯ]/g, "")    // ...and drop the marks: "José" → "Jose"
+    .toLowerCase()
+    .replace(/['’`]/g, "")              // o'brien → obrien
+    .replace(/[-–—_/]+/g, " ")          // co-operate → co operate
+    .replace(/[.,;:!?]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** The same answer with its spaces closed up, so spacing alone never decides. */
+function despace(value) {
+  return value.replace(/ /g, "");
+}
+
+/* Letters that sit next to each other on a QWERTY keyboard. A letter typed
+   in place of one of its neighbours reads as a slip of the finger; a letter
+   from the other side of the keyboard usually means a different word. */
+const KEY_NEIGHBOURS = {
+  q: "wa",  w: "qeas", e: "wrsd", r: "etdf", t: "ryfg",
+  y: "tugh", u: "yihj", i: "uojk", o: "ipkl", p: "ol",
+  a: "qwsz", s: "qweadzx", d: "wersfxc", f: "ertdgcv", g: "rtyfhvb",
+  h: "tyugjbn", j: "yuihknm", k: "uiojlm", l: "iopk",
+  z: "asx", x: "zasdc", c: "xsdfv", v: "cdfgb", b: "vfghn",
+  n: "bghjm", m: "nhjk"
+};
+
+// "y" counts here because it works as a vowel in spelling, and i/y is one of
+// the commonest confusions in names ("Tokio" for "Tokyo") even though the two
+// keys sit nowhere near each other.
+const VOWELS = "aeiouy";
+
+/**
+ * Would typing `from` where `to` belongs read as a slip rather than a guess?
+ * Neighbours are checked both ways round: the list above is written by hand
+ * and isn't perfectly symmetrical, but which of the two letters was typed
+ * says nothing about how close the keys are.
+ */
+function plausibleSwap(from, to) {
+  const near = KEY_NEIGHBOURS;
+  if (near[from] && near[from].indexOf(to) !== -1) return true;
+  if (near[to] && near[to].indexOf(from) !== -1) return true;
+  return VOWELS.indexOf(from) !== -1 && VOWELS.indexOf(to) !== -1;
+}
+
+/**
+ * Describes the single edit between two strings, or null if they are more
+ * (or less) than one edit apart. Used to tell a dropped or swapped letter
+ * from a substituted one, which are judged differently.
+ */
+function singleEdit(typed, answer) {
+  if (typed === answer) return null;
+
+  if (typed.length === answer.length) {
+    const diff = [];
+    for (let i = 0; i < typed.length; i++) {
+      if (typed[i] !== answer[i]) diff.push(i);
+      if (diff.length > 2) return null;
+    }
+    if (diff.length === 1) {
+      return { kind: "substitute", from: typed[diff[0]], to: answer[diff[0]] };
+    }
+    // Two letters the wrong way round, e.g. "linconl" for "lincoln"
+    if (diff.length === 2 && diff[1] === diff[0] + 1 &&
+        typed[diff[0]] === answer[diff[1]] &&
+        typed[diff[1]] === answer[diff[0]]) {
+      return { kind: "transpose" };
+    }
+    return null;
+  }
+
+  // One is a letter longer: it has to read the same with that letter taken out
+  const longer  = typed.length > answer.length ? typed : answer;
+  const shorter = typed.length > answer.length ? answer : typed;
+  if (longer.length - shorter.length !== 1) return null;
+
+  let i = 0;
+  while (i < shorter.length && longer[i] === shorter[i]) i++;
+  for (let j = i; j < shorter.length; j++) {
+    if (longer[j + 1] !== shorter[j]) return null;
+  }
+  return { kind: typed.length > answer.length ? "insert" : "delete" };
+}
+
+/** Damerau-Levenshtein: edits apart, counting a swap of two letters as one. */
+function editDistance(a, b) {
+  const grid = [];
+  for (let i = 0; i <= a.length; i++) {
+    grid.push(new Array(b.length + 1).fill(0));
+    grid[i][0] = i;
+  }
+  for (let j = 0; j <= b.length; j++) grid[0][j] = j;
+
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      grid[i][j] = Math.min(grid[i - 1][j] + 1,
+                            grid[i][j - 1] + 1,
+                            grid[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        grid[i][j] = Math.min(grid[i][j], grid[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return grid[a.length][b.length];
+}
+
+// Below three letters a single typo is most of the word, so nothing is offered
+const MIN_FORGIVEN_LENGTH = 3;
+// Long answers can carry two slips and still clearly be the same word
+const TWO_SLIP_LENGTH = 8;
+
+/** Is this typed value one honest slip away from this accepted spelling? */
+function isNearMiss(typed, accepted) {
+  if (typed.length < MIN_FORGIVEN_LENGTH || accepted.length < MIN_FORGIVEN_LENGTH) {
+    return false;
+  }
+
+  const edit = singleEdit(typed, accepted);
+  if (edit) {
+    // A dropped, doubled or swapped letter always reads as a slip. A letter
+    // typed in place of another only does when the two sit together on the
+    // keyboard (or are both vowels) — otherwise it's likely a different word.
+    if (edit.kind !== "substitute") return true;
+    return plausibleSwap(edit.from, edit.to);
+  }
+
+  // Longer answers get a little more room, as long as the shape still holds:
+  // same opening letter, near enough the same length.
+  if (accepted.length >= TWO_SLIP_LENGTH &&
+      typed[0] === accepted[0] &&
+      Math.abs(typed.length - accepted.length) <= 1) {
+    return editDistance(typed, accepted) <= 2;
+  }
+  return false;
+}
+
+/**
+ * Every spelling today's quiz accepts, tidied. A typo that lands exactly on
+ * one of these isn't a typo at all — it's another question's answer — so it
+ * is never offered back as a correction.
+ */
+function acceptedAnswersInQuiz() {
+  const all = [];
+  state.questions.forEach(function (question) {
+    partsOf(question).forEach(function (part) {
+      (part.answers || []).forEach(function (accepted) {
+        all.push(normalizeAnswer(accepted));
+      });
+    });
+  });
+  return all;
 }
 
 /** Does a typed value match any accepted spelling of this answer part? */
 function partAccepts(part, typed) {
-  return part.answers.some(function (accepted) {
-    return normalizeAnswer(accepted) === typed;
+  return (part.answers || []).some(function (accepted) {
+    const tidy = normalizeAnswer(accepted);
+    return tidy === typed || despace(tidy) === despace(typed);
   });
+}
+
+/**
+ * The spelling this part was most likely reaching for, or "" if the typed
+ * value isn't close enough to any of them to ask about.
+ */
+function nearMissFor(part, typed, otherAnswers) {
+  if (otherAnswers.indexOf(typed) !== -1) return "";   // it's another answer, not a slip
+
+  let best = "";
+  let bestDistance = Infinity;
+  (part.answers || []).forEach(function (accepted) {
+    const tidy = normalizeAnswer(accepted);
+    if (!isNearMiss(typed, tidy)) return;
+    const distance = editDistance(typed, tidy);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = accepted;
+    }
+  });
+  return best;
 }
 
 /**
@@ -1672,7 +1867,7 @@ function partAccepts(part, typed) {
  *     score two parts.
  *   - It pairs typed answers with parts the best way it can, so a part that
  *     happens to accept the same word as another can't cause a lost point.
- * Returns an array of true/false, one per part.
+ * Returns, for each part, the index of the typed value that won it, or -1.
  */
 function matchParts(parts, typedValues) {
   const typedForPart = new Array(parts.length).fill(-1);
@@ -1692,7 +1887,7 @@ function matchParts(parts, typedValues) {
   typedValues.forEach(function (_, t) {
     assign(t, new Array(parts.length).fill(false));
   });
-  return typedForPart.map(function (t) { return t !== -1; });
+  return typedForPart;
 }
 
 /** Runs when "SUBMIT" is pressed on a typed question. */
@@ -1713,12 +1908,97 @@ function submitTypedAnswer() {
 
   playClickSound();
 
-  const won = matchParts(parts, typed);
+  const typedForPart = matchParts(parts, typed);
+  const won = typedForPart.map(function (t) { return t !== -1; });
+
+  // Anything the player typed that didn't win a part outright may still be a
+  // slip. Ask about those rather than quietly marking them wrong.
+  const spent = typedForPart.filter(function (t) { return t !== -1; });
+  const otherAnswers = acceptedAnswersInQuiz();
+  const queries = [];
+
+  parts.forEach(function (part, p) {
+    if (won[p]) return;
+    for (let t = 0; t < typed.length; t++) {
+      if (spent.indexOf(t) !== -1) continue;
+      const suggestion = nearMissFor(part, typed[t], otherAnswers);
+      if (!suggestion) continue;
+      spent.push(t);
+      queries.push({ part: p, typed: typed[t], suggestion: suggestion });
+      return;
+    }
+  });
+
+  if (queries.length > 0) {
+    askAboutNearMisses(parts, won, queries);
+    return;
+  }
+
+  scoreTypedAnswer(parts, won);
+}
+
+/** Totals up a typed question once every part has been settled. */
+function scoreTypedAnswer(parts, won) {
   const earned = parts.reduce(function (sum, part, i) { return sum + (won[i] ? part.points : 0); }, 0);
   const missed = parts.filter(function (part, i) { return !won[i]; });
   const outcome = missed.length === 0 ? "right" : (earned > 0 ? "partial" : "wrong");
 
   finishQuestion(outcome, earned, missed);
+}
+
+/**
+ * Puts the near misses to the player: "did you mean ...?". The clock is left
+ * running on purpose — the correction is help, and help costs time. Saying
+ * no leaves the answer exactly as they typed it.
+ */
+function askAboutNearMisses(parts, won, queries) {
+  const panel = document.getElementById("answer-confirm");
+  const list  = document.getElementById("confirm-list");
+  if (!panel || !list) {                 // nothing to ask with: score it as typed
+    scoreTypedAnswer(parts, won);
+    return;
+  }
+
+  list.innerHTML = "";
+  queries.forEach(function (query) {
+    const line = document.createElement("p");
+    line.className = "confirm__line";
+    line.textContent = "“" + query.typed.toUpperCase() + "” → “" +
+                       String(query.suggestion).toUpperCase() + "”";
+    list.appendChild(line);
+  });
+
+  document.getElementById("confirm-title").textContent =
+    queries.length > 1 ? "DID YOU MEAN THESE?" : "DID YOU MEAN THIS?";
+
+  setAnswerEntryDisabled(true);
+  panel.hidden = false;
+
+  function settle(accepted) {
+    panel.hidden = true;
+    setAnswerEntryDisabled(false);
+    playClickSound();
+    const settled = won.slice();
+    if (accepted) {
+      queries.forEach(function (query) { settled[query.part] = true; });
+    }
+    scoreTypedAnswer(parts, settled);
+  }
+
+  // Replaced each time, so an old question's handler can never fire on a new one
+  const yes = document.getElementById("btn-confirm-yes");
+  const no  = document.getElementById("btn-confirm-no");
+  yes.onclick = function () { settle(true); };
+  no.onclick  = function () { settle(false); };
+  yes.focus();
+}
+
+/** Locks the boxes and submit button while the player answers the prompt. */
+function setAnswerEntryDisabled(disabled) {
+  document.querySelectorAll("#answer-inputs input").forEach(function (input) {
+    input.disabled = disabled;
+  });
+  document.getElementById("btn-submit").disabled = disabled;
 }
 
 /**
