@@ -1,4 +1,3 @@
-
 SideQues
 A daily multiplayer quiz you share with a friend group. Everyone answers the same three questions, the fastest correct answers win, and a live leaderboard tracks today's winner and everyone's all-time total.
 
@@ -80,13 +79,30 @@ Copy the long ID out of the sheet's address bar — docs.google.com/spreadsheets
 
 const SHEET_ID = "...";
 How a row works
-One row per day. Each of Q1, Q2 and Q3 has its own text, type (text or mcq), points, answers, opt_a–opt_d (multiple choice only) and an optional image.
+One row per day. Each of Q1, Q2 and Q3 has its own text, type (text or mcq), points, answers, opt_a–opt_d (multiple choice only), and optionally an image, an audio or a video.
 
 A row only reaches players when its date is today's date and its status is live. Use draft while you're still writing it, and open index.html?preview=true to rehearse a draft yourself — a pink banner reminds you nothing in preview is saved.
 Multiple choice: put the right answer's letter (A–D) or its exact text in answers.
 A question with several parts worth separate points (e.g. "name both X and Y"): separate the parts with | in answers and give one number per part joined with + in points — mercury | venus and 2+2. Players get one box per part, in any order, and are scored on what they get right even if they only answer one part.
 Pictures: put a file path (images/q1.png), a Google Drive share link, or any https:// address in the image column.
+Audio and video: same three kinds of link, in the q1_audio or q1_video column (and the same for Q2 and Q3) — see Adding audio and video below.
 A row that's filled in wrong — a typo, a mismatched points count — shows players "no quiz today" rather than guessing. Open the admin panel to see exactly which cell it didn't like, before anyone else does.
+
+Adding audio and video
+Add the columns q1_audio and q1_video to your Sheet (and the same for q2_ and q3_) — the game reads columns by their heading, so adding them is all it takes. Fill in one clip per question: if a question has both, the audio one plays and the video is ignored.
+
+Three kinds of link work in either column:
+
+What you have	What to paste	Notes
+A YouTube video	Any YouTube link, including an unlisted upload	Easiest for video — no hosting, no size limit, works on every device
+A file on Google Drive	The usual "share" link	Share it as "Anyone with the link", same as pictures
+A file hosted anywhere else	The direct https:// address	Must point at the file itself, not a page about it
+A file in this folder	A path like audio/q1.mp3	Fine for short clips; big files make the site slow to deploy
+Nothing plays by itself — the clip appears with a play button, so players read the question first and press play when they're ready. The clock keeps running while a clip plays, the same as it does while they read, so everyone is timed on the same thing.
+
+Clips are only fetched once their own question is on screen (pictures, being far smaller, are all fetched up front) — so a video on Q3 costs nobody anything until they get there. A clip stops the moment its question is answered.
+
+A link that won't play shows "CLIP UNAVAILABLE" and the question can still be answered — a broken clip never costs anyone their run. To check a link before anyone plays it, open the admin panel: each clip plays right there in the preview.
 
 If you never set SHEET_ID, or the Sheet can't be reached, the game quietly falls back to its three built-in sample questions, and says so on screen.
 
@@ -131,6 +147,13 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if request.auth != null && request.auth.uid == uid;
       allow delete: if true;   // lets the admin panel's Remove button work
+    }
+    match /players/{uid} {
+      // A player's chosen display name — only they can read or change it;
+      // nobody else ever needs to query it directly, since it's copied
+      // into the daily/alltime records whenever they save a score.
+      allow read, create, update: if request.auth != null && request.auth.uid == uid;
+      allow delete: if false;
     }
     match /{document=**} {
       allow read, write: if false;
