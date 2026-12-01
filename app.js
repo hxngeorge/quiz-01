@@ -51,6 +51,8 @@ const state = {
   startedAt: 0,        // when question 1 appeared (milliseconds)
   elapsed: 0,          // final time in seconds, once the quiz ends
   tickTimer: null,     // the once-a-second clock update
+  declined: [],        // spellings waved away on this question, so a refused
+                       // suggestion can't pop straight back up
 
   myEntry: null,       // this player's line on today's leaderboard
   boardTab: "today",   // which leaderboard tab is open
@@ -1459,9 +1461,9 @@ function showQuestion() {
     mcqBox.hidden = true;
     textBox.hidden = false;
     document.getElementById("answer-error").textContent = "";
-    document.getElementById("answer-confirm").hidden = true;
-    setAnswerEntryDisabled(false);
+    state.declined = [];
     buildAnswerInputs(partsOf(q).length);
+    clearHints();
   }
 }
 
@@ -1511,6 +1513,12 @@ function buildAnswerInputs(count) {
 
   for (let i = 0; i < count; i++) {
     const label = PART_LABELS[i] || String(i + 1);
+
+    // Each box keeps its own "did you mean?" bubble, so on a multi-part
+    // question it's never in doubt which answer is being asked about
+    const slot = document.createElement("div");
+    slot.className = "answer-slot";
+
     const input = document.createElement("input");
     input.className = "input";
     input.type = "text";
@@ -1523,15 +1531,58 @@ function buildAnswerInputs(count) {
     input.addEventListener("keydown", function (event) {
       if (event.key !== "Enter") return;
       const next = box.children[i + 1];
-      if (next) next.focus();
+      if (next) next.querySelector("input").focus();
       else submitTypedAnswer();
     });
     input.addEventListener("input", function () {
       document.getElementById("answer-error").textContent = "";
+      // Typing is an answer in itself: the suggestion steps out of the way
+      if (slot.classList.contains("has-hint")) dismissHint(slot, "edited");
     });
-    box.appendChild(input);
+
+    slot.appendChild(input);
+    slot.appendChild(buildHintBubble(slot));
+    box.appendChild(slot);
   }
-  return box.children[0];
+  return box.querySelector("input");
+}
+
+/**
+ * The small "did you mean?" bubble that sits under one answer box. Built
+ * once with the box and shown only when that answer looks like a slip.
+ */
+function buildHintBubble(slot) {
+  const hint = document.createElement("div");
+  hint.className = "hint";
+  hint.hidden = true;
+
+  const text = document.createElement("p");
+  text.className = "hint__text";
+
+  const accept = document.createElement("button");
+  accept.className = "hint__btn hint__btn--yes";
+  accept.type = "button";
+  accept.textContent = "✓";
+  accept.title = "Use this spelling";
+  accept.setAttribute("aria-label", "Use this spelling");
+  accept.addEventListener("click", function () { dismissHint(slot, "accepted"); });
+
+  const reject = document.createElement("button");
+  reject.className = "hint__btn hint__btn--no";
+  reject.type = "button";
+  reject.textContent = "✕";
+  reject.title = "Keep what I typed";
+  reject.setAttribute("aria-label", "Keep what I typed");
+  reject.addEventListener("click", function () { dismissHint(slot, "declined"); });
+
+  const acts = document.createElement("div");
+  acts.className = "hint__acts";
+  acts.appendChild(accept);
+  acts.appendChild(reject);
+
+  hint.appendChild(text);
+  hint.appendChild(acts);
+  return hint;
 }
 
 /**
@@ -1894,47 +1945,50 @@ function matchParts(parts, typedValues) {
 function submitTypedAnswer() {
   const q = state.questions[state.current];
   const parts = partsOf(q);
-  const inputs = Array.prototype.slice.call(document.querySelectorAll("#answer-inputs input"));
+  const slots = Array.prototype.slice.call(document.querySelectorAll("#answer-inputs .answer-slot"));
 
   // Empty boxes are fine (answering only one part is allowed) — all empty isn't
-  const typed = inputs.map(function (input) { return normalizeAnswer(input.value); })
-                      .filter(Boolean);
-  if (typed.length === 0) {
+  const filled = slots.map(function (slot) {
+    return { slot: slot, value: normalizeAnswer(slot.querySelector("input").value) };
+  }).filter(function (entry) { return entry.value; });
+
+  if (filled.length === 0) {
     document.getElementById("answer-error").textContent =
       parts.length > 1 ? "FILL IN AT LEAST ONE ANSWER" : "TYPE AN ANSWER FIRST";
-    inputs[0].focus();
+    slots[0].querySelector("input").focus();
     return;
   }
 
   playClickSound();
 
+  const typed = filled.map(function (entry) { return entry.value; });
   const typedForPart = matchParts(parts, typed);
   const won = typedForPart.map(function (t) { return t !== -1; });
 
-  // Anything the player typed that didn't win a part outright may still be a
-  // slip. Ask about those rather than quietly marking them wrong.
+  // Anything typed that didn't win a part outright may still be a slip. Ask
+  // about those, next to the box they came from, rather than marking them
+  // wrong. The clock keeps running: the correction is help, and help costs
+  // time. Suggestions the player has already waved away aren't raised again.
   const spent = typedForPart.filter(function (t) { return t !== -1; });
   const otherAnswers = acceptedAnswersInQuiz();
-  const queries = [];
+  let asked = 0;
 
   parts.forEach(function (part, p) {
     if (won[p]) return;
     for (let t = 0; t < typed.length; t++) {
       if (spent.indexOf(t) !== -1) continue;
+      if (state.declined.indexOf(typed[t]) !== -1) continue;
       const suggestion = nearMissFor(part, typed[t], otherAnswers);
       if (!suggestion) continue;
       spent.push(t);
-      queries.push({ part: p, typed: typed[t], suggestion: suggestion });
+      showHint(filled[t].slot, typed[t], suggestion);
+      asked++;
       return;
     }
   });
 
-  if (queries.length > 0) {
-    askAboutNearMisses(parts, won, queries);
-    return;
-  }
-
-  scoreTypedAnswer(parts, won);
+  // Nothing to ask about: mark it as it stands
+  if (asked === 0) scoreTypedAnswer(parts, won);
 }
 
 /** Totals up a typed question once every part has been settled. */
@@ -1946,59 +2000,58 @@ function scoreTypedAnswer(parts, won) {
   finishQuestion(outcome, earned, missed);
 }
 
-/**
- * Puts the near misses to the player: "did you mean ...?". The clock is left
- * running on purpose — the correction is help, and help costs time. Saying
- * no leaves the answer exactly as they typed it.
- */
-function askAboutNearMisses(parts, won, queries) {
-  const panel = document.getElementById("answer-confirm");
-  const list  = document.getElementById("confirm-list");
-  if (!panel || !list) {                 // nothing to ask with: score it as typed
-    scoreTypedAnswer(parts, won);
-    return;
-  }
-
-  list.innerHTML = "";
-  queries.forEach(function (query) {
-    const line = document.createElement("p");
-    line.className = "confirm__line";
-    line.textContent = "“" + query.typed.toUpperCase() + "” → “" +
-                       String(query.suggestion).toUpperCase() + "”";
-    list.appendChild(line);
-  });
-
-  document.getElementById("confirm-title").textContent =
-    queries.length > 1 ? "DID YOU MEAN THESE?" : "DID YOU MEAN THIS?";
-
-  setAnswerEntryDisabled(true);
-  panel.hidden = false;
-
-  function settle(accepted) {
-    panel.hidden = true;
-    setAnswerEntryDisabled(false);
-    playClickSound();
-    const settled = won.slice();
-    if (accepted) {
-      queries.forEach(function (query) { settled[query.part] = true; });
-    }
-    scoreTypedAnswer(parts, settled);
-  }
-
-  // Replaced each time, so an old question's handler can never fire on a new one
-  const yes = document.getElementById("btn-confirm-yes");
-  const no  = document.getElementById("btn-confirm-no");
-  yes.onclick = function () { settle(true); };
-  no.onclick  = function () { settle(false); };
-  yes.focus();
+/** Opens one answer box's bubble on the spelling it was probably reaching for. */
+function showHint(slot, typed, suggestion) {
+  const hint = slot.querySelector(".hint");
+  hint.querySelector(".hint__text").textContent =
+    "“" + typed.toUpperCase() + "” → “" + String(suggestion).toUpperCase() + "”";
+  hint.dataset.suggestion = suggestion;
+  hint.dataset.typed = typed;
+  hint.hidden = false;
+  slot.classList.add("has-hint");
+  document.getElementById("btn-submit").disabled = true;
 }
 
-/** Locks the boxes and submit button while the player answers the prompt. */
-function setAnswerEntryDisabled(disabled) {
-  document.querySelectorAll("#answer-inputs input").forEach(function (input) {
-    input.disabled = disabled;
+/**
+ * Closes one bubble.
+ *   "accepted" — the suggested spelling is written into the box
+ *   "declined" — what they typed stands, and isn't queried again
+ *   "edited"   — they started retyping, so the suggestion steps aside
+ * Once the last bubble is gone the answer is marked, except when the player
+ * is mid-edit, where pressing submit is theirs to do.
+ */
+function dismissHint(slot, how) {
+  const hint = slot.querySelector(".hint");
+  if (hint.hidden) return;
+
+  if (how === "accepted") {
+    slot.querySelector("input").value = hint.dataset.suggestion;
+    playClickSound();
+  } else {
+    // Both a refusal and a retype retire the suggestion for this question,
+    // so re-submitting can't put the same bubble straight back up
+    state.declined.push(hint.dataset.typed);
+    if (how === "declined") playClickSound();
+  }
+
+  hint.hidden = true;
+  slot.classList.remove("has-hint");
+
+  if (document.querySelector("#answer-inputs .answer-slot.has-hint")) return;
+
+  document.getElementById("btn-submit").disabled = false;
+  if (how !== "edited") submitTypedAnswer();
+}
+
+/** Clears every bubble, for a fresh question. */
+function clearHints() {
+  document.querySelectorAll("#answer-inputs .answer-slot").forEach(function (slot) {
+    slot.classList.remove("has-hint");
+    const hint = slot.querySelector(".hint");
+    if (hint) hint.hidden = true;
   });
-  document.getElementById("btn-submit").disabled = disabled;
+  const submit = document.getElementById("btn-submit");
+  if (submit) submit.disabled = false;
 }
 
 /**
