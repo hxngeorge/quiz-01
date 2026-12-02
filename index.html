@@ -190,10 +190,16 @@
                     <figure class="q-media" id="q-media" hidden>
                       <audio class="q-media__file" id="q-media-audio" controls preload="metadata" hidden></audio>
                       <video class="q-media__file" id="q-media-video" controls preload="metadata" playsinline hidden></video>
+                      <!-- sandboxed on purpose: YouTube's title link and Drive's
+                           "open in new window" icon both lead straight to the
+                           source, which usually names the answer outright. Popups
+                           and top navigation are the only things blocked —
+                           playback itself only needs scripts to run. -->
                       <iframe class="q-media__embed" id="q-media-embed" hidden
                               title="Clip for this question"
                               referrerpolicy="strict-origin-when-cross-origin"
                               allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+                              sandbox="allow-scripts allow-same-origin allow-presentation"
                               allowfullscreen></iframe>
                       <figcaption class="q-media__fail" id="q-media-fail" hidden>CLIP UNAVAILABLE</figcaption>
                     </figure>
