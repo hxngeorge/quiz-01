@@ -1760,6 +1760,12 @@ const KEY_NEIGHBOURS = {
 // keys sit nowhere near each other.
 const VOWELS = "aeiouy";
 
+// Letters that sound alike, so a slip here is about how the word sounds
+// rather than where the fingers were: "musik" for "music", "jiraffe" for
+// "giraffe". These sit nowhere near each other on a keyboard, so without
+// this list a very ordinary phonetic misspelling would be rejected outright.
+const PHONETIC_PAIRS = [["c", "k"], ["c", "s"], ["g", "j"], ["s", "z"]];
+
 /**
  * Would typing `from` where `to` belongs read as a slip rather than a guess?
  * Neighbours are checked both ways round: the list above is written by hand
@@ -1770,7 +1776,10 @@ function plausibleSwap(from, to) {
   const near = KEY_NEIGHBOURS;
   if (near[from] && near[from].indexOf(to) !== -1) return true;
   if (near[to] && near[to].indexOf(from) !== -1) return true;
-  return VOWELS.indexOf(from) !== -1 && VOWELS.indexOf(to) !== -1;
+  if (VOWELS.indexOf(from) !== -1 && VOWELS.indexOf(to) !== -1) return true;
+  return PHONETIC_PAIRS.some(function (pair) {
+    return (pair[0] === from && pair[1] === to) || (pair[0] === to && pair[1] === from);
+  });
 }
 
 /**
