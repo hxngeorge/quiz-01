@@ -104,6 +104,8 @@ Clips are only fetched once their own question is on screen (pictures, being far
 
 A link that won't play shows "CLIP UNAVAILABLE" and the question can still be answered — a broken clip never costs anyone their run. To check a link before anyone plays it, open the admin panel: each clip plays right there in the preview.
 
+YouTube and Drive clips are sandboxed so that their own UI can't give the answer away — both normally offer a one-click way off the page (YouTube's title, Drive's "open in new window" icon), which usually opens on a page titled or named after the answer itself. That click-through is blocked; playback itself doesn't need it. This can't stop someone who opens their browser's own dev tools and reads the embed's address directly — no embed can promise that. If a question's answer truly can't leak this way, host the file yourself (the last row in the table above) instead of linking out.
+
 If you never set SHEET_ID, or the Sheet can't be reached, the game quietly falls back to its three built-in sample questions, and says so on screen.
 
 How typed answers are marked
@@ -131,7 +133,7 @@ Each answer box gets its own bubble, so on a multi-part question one part can be
 What counts as a slip:
 
 A dropped, doubled or swapped letter always does — lincon, lincolnn and linconl are all offered as Lincoln.
-A letter typed in place of another only does when the two keys sit together on a QWERTY keyboard, or are both vowels (y counts, so Tokio is offered as Tokyo). einstxin is not offered as Einstein — x is nowhere near e, so it reads as a different word rather than a slip.
+A letter typed in place of another only does when the two keys sit together on a QWERTY keyboard, are both vowels (y counts, so Tokio is offered as Tokyo), or sound alike (c/k, c/s, g/j, so musik is offered as music and jiraffe as giraffe, even though none of those keys are near each other). einstxin is not offered as Einstein — x is nowhere near e and nothing about it sounds the same, so it reads as a different word rather than a slip.
 Answers under three letters are never forgiven; a typo is too much of the word.
 Longer answers (8+ letters) may carry two slips, as long as the first letter still matches and the length is within one.
 Two guards keep this from handing out points it shouldn't:
