@@ -344,8 +344,11 @@ function questionDetailHtml(question, n) {
   if (question.media) {
     const url = escapeHtml(question.media.url);
     if (question.media.embed) {
+      // Same sandbox as the player's embed (index.html) — blocks YouTube's
+      // title link / Drive's "open in new window" icon, keeps playback
       body += '<iframe class="q-clip" src="' + url + '" title="Clip for Q' + n + '" ' +
-              'referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
+              'referrerpolicy="strict-origin-when-cross-origin" ' +
+              'sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen></iframe>';
     } else if (question.media.kind === "audio") {
       body += '<audio class="q-clip" src="' + url + '" controls preload="metadata"></audio>';
     } else {
