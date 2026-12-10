@@ -2292,23 +2292,27 @@ function buildShareText(run) {
     "👾 SIDEQUES",
     "📋 Quiz - " + date,
     "",
-    marks.join(" ") + "  " + run.points + "/" + maxPossiblePoints() + " in " + formatDuration(run.seconds),
+    (marks.length ? marks.join(" ") + "  " : "") + run.points + "/" + maxPossiblePoints() + (run.time ? " in " + run.time : ""),
     "",
     SHARE_LINK
   ].join("\n");
 }
 
 /** Today's run as a share-ready record: the one just finished, or the one
- *  this device saved earlier. Null when the per-question results are gone. */
+ *  this device saved earlier. Null when there is no saved score to share. */
 function currentRun() {
   if (state.outcomes && state.outcomes.length && document.getElementById("screen-results").classList.contains("is-active")) {
-    return { outcomes: state.outcomes, points: state.points, seconds: state.elapsed };
+    return { outcomes: state.outcomes, points: state.points, time: formatDuration(state.elapsed) };
   }
+  // Runs saved before per-question results were kept (or finished on another
+  // device) have no squares — they still share, as score and time alone.
   const saved = savedScoreToday();
-  if (saved && Array.isArray(saved.outcomes) && saved.outcomes.length && typeof saved.time_seconds === "number") {
-    return { outcomes: saved.outcomes, points: saved.points, seconds: saved.time_seconds };
-  }
-  return null;
+  if (!saved || typeof saved.points !== "number") return null;
+  const outcomes = Array.isArray(saved.outcomes) ? saved.outcomes : [];
+  const time = typeof saved.time_seconds === "number"
+    ? formatDuration(saved.time_seconds)
+    : String(saved.time_display || "").toLowerCase();
+  return { outcomes: outcomes, points: saved.points, time: time };
 }
 
 async function shareResult(btn) {
