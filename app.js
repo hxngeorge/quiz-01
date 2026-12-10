@@ -1080,28 +1080,73 @@ async function signInWithGoogle() {
 }
 
 /**
- * A guest who just finished today's quiz, then signs in right there on the
- * results screen, gets that run saved retroactively — the one case where a
- * guest's score ends up tracked, since they're asking for it before leaving.
+ * A guest who finished today's quiz and then signs in — on the results
+ * screen, or later from the "already played" block on this same device —
+ * gets that run saved to the account, the one case where a guest's score
+ * ends up tracked. Skipped if the account already has today's score from
+ * somewhere else, so nobody is counted twice.
  */
 async function claimGuestScoreIfAny(user) {
   const onResults = document.getElementById("screen-results").classList.contains("is-active");
-  if (!onResults || !state.myEntry || state.myEntry.uid) return;
+  let entry = null;
 
-  state.myEntry.uid = user.uid;
-  state.myEntry.name = user.displayName || "Player";
-  state.playerName = state.myEntry.name;
+  if (onResults) {
+    if (state.myEntry && !state.myEntry.uid) entry = state.myEntry;
+  } else {
+    entry = unclaimedLocalEntry();
+  }
+  if (!entry) return;
 
   try {
-    await withRetry(function () { return saveScoreToFirebase(state.myEntry); },
-      { timeoutSeconds: 6, label: "saving the score" });
-    const rows = await loadTodayRows();
-    document.getElementById("result-rank").textContent = rankIn(rows, state.myEntry);
-    document.getElementById("results-guest-cta").hidden = true;
-    document.getElementById("results-guest-saved").hidden = false;
+    const { doc, getDoc } = firebase.fns;
+    const existing = await getDoc(doc(firebase.db, "daily", todayKey(), "scores", user.uid));
+    const profile = await fetchPlayerProfile(user.uid);
+
+    if (!existing.exists()) {
+      entry.uid = user.uid;
+      entry.name = (profile && profile.name) || user.displayName || "Player";
+      await withRetry(function () { return saveScoreToFirebase(entry); },
+        { timeoutSeconds: 6, label: "saving the score" });
+      // A first-time name chosen while this was saving would otherwise
+      // be overwritten by the Google name just written.
+      if (state.authUser && state.authUser.name && state.authUser.name !== entry.name) {
+        await savePlayerName(user.uid, state.authUser.name);
+        entry.name = state.authUser.name;
+      }
+    }
+    markScoreClaimed();
+
+    if (onResults) {
+      state.playerName = entry.name;
+      const rows = await loadTodayRows();
+      document.getElementById("result-rank").textContent = rankIn(rows, state.myEntry);
+      document.getElementById("results-guest-cta").hidden = true;
+      document.getElementById("results-guest-saved").hidden = existing.exists();
+    } else {
+      refreshLiveNumbers();
+    }
   } catch (err) {
     console.warn("SideQues — couldn't save your score after signing in.", err);
   }
+}
+
+/** This device's finished-today run, if it hasn't been saved to an account yet. */
+function unclaimedLocalEntry() {
+  if (storageGet(KEY_PLAYED + todayKey()) !== "true") return null;
+  const saved = savedScoreToday();
+  if (!saved || saved.claimed || typeof saved.time_seconds !== "number") return null;
+  return {
+    name: "Player",
+    uid: null,
+    points: saved.points,
+    time_seconds: saved.time_seconds,
+    time_display: saved.time_display
+  };
+}
+
+function markScoreClaimed() {
+  const saved = savedScoreToday();
+  if (saved) storageSet(KEY_SCORE + todayKey(), JSON.stringify(Object.assign({}, saved, { claimed: true })));
 }
 
 async function signOutOfGoogle() {
@@ -1168,20 +1213,30 @@ async function fetchPlayerProfile(uid) {
 }
 
 /**
- * Saves a chosen display name against the account, and — if they've
- * already played before — brings the all-time leaderboard's copy of their
- * name in step immediately, rather than waiting for their next play.
- * Today's and past daily scores keep whatever name they were saved under;
- * only future ones use the new one.
+ * Saves a chosen display name against the account and brings the all-time
+ * and today's leaderboard rows in step with it straight away.
  */
 async function savePlayerName(uid, name) {
-  const { doc, setDoc, getDoc, updateDoc } = firebase.fns;
+  const { doc, setDoc, getDoc, updateDoc, deleteDoc } = firebase.fns;
   await setDoc(doc(firebase.db, "players", uid), { name: name });
 
   const allTimeRef = doc(firebase.db, "alltime", uid);
   const existing = await getDoc(allTimeRef);
   if (existing.exists()) {
     await updateDoc(allTimeRef, { name: name });
+  }
+
+  // Today's row too. The security rules let a player create their daily
+  // score but not edit it, so it's re-created under the new name instead.
+  const todayRef = doc(firebase.db, "daily", todayKey(), "scores", uid);
+  const today = await getDoc(todayRef);
+  if (today.exists() && today.data().name !== name) {
+    const renamed = Object.assign({}, today.data(), { name: name });
+    await deleteDoc(todayRef);
+    for (let attempt = 1; ; attempt++) {
+      try { await setDoc(todayRef, renamed); break; }
+      catch (err) { if (attempt === 3) throw err; }
+    }
   }
 }
 
@@ -1198,7 +1253,7 @@ function openNameModal(options) {
     options.firstTime ? "CHOOSE YOUR NAME" : "CHANGE YOUR NAME";
   document.getElementById("name-modal-sub").textContent = options.firstTime
     ? "This is what shows up on the leaderboard — keep it, or make it your own."
-    : "Changes what shows up on the leaderboard from here on — past scores keep the name you played under.";
+    : "Changes what shows up on the leaderboard.";
   document.getElementById("btn-name-close").hidden = Boolean(options.firstTime);
 
   const input = document.getElementById("name-input");
@@ -1234,6 +1289,7 @@ async function submitNameModal() {
     await withRetry(function () { return savePlayerName(state.authUser.uid, name); },
       { timeoutSeconds: 6, label: "saving your name" });
     state.authUser.name = name;
+    if (state.myEntry && state.myEntry.uid === state.authUser.uid) state.myEntry.name = name;
     closeNameModal();
     showSignedInState();
     refreshPlayedState();
@@ -1262,7 +1318,7 @@ async function lookUpIp() {
  */
 async function saveScoreToFirebase(entry) {
   const { doc, setDoc, serverTimestamp } = firebase.fns;
-  const uid = state.authUser.uid;
+  const uid = entry.uid || state.authUser.uid;
 
   const record = {
     name: entry.name,
@@ -1440,6 +1496,9 @@ function showQuestion() {
     dot.textContent = i < state.current ? "●" : "○";
     dots.appendChild(dot);
   }
+
+  document.getElementById("q-points").textContent =
+    "★ " + q.points + (q.points === 1 ? " PT" : " PTS");
 
   const textEl = document.getElementById("q-text");
   textEl.textContent = q.text;
@@ -2169,7 +2228,7 @@ async function showResults() {
   // run it again. A real run counts, and locks this browser for today.
   const isPreview = state.quizMode === "preview";
   if (!isPreview) {
-    markPlayedToday({ points: state.points, time_display: timeDisplay });
+    markPlayedToday({ points: state.points, time_display: timeDisplay, time_seconds: state.elapsed });
   }
 
   document.getElementById("result-score").textContent = state.points;
@@ -2612,6 +2671,9 @@ function showSignedInState() {
   // empty gap where it would have been.
   document.getElementById("played-btn-row").hidden = !signedIn;
 
+  // A guest who already played gets the same chance to save that run
+  document.getElementById("played-guest-cta").hidden = signedIn || !firebase.ready;
+
   // A guest has no chosen name to change, and nowhere signed in means
   // nothing to show it against either.
   document.getElementById("change-name-row").hidden = !signedIn;
@@ -2801,6 +2863,10 @@ async function init() {
   document.getElementById("btn-stats").addEventListener("click", openStats);
   document.getElementById("btn-played-stats").addEventListener("click", openStats);
   document.getElementById("btn-results-signin").addEventListener("click", function () {
+    playClickSound();
+    signInWithGoogle();
+  });
+  document.getElementById("btn-played-signin").addEventListener("click", function () {
     playClickSound();
     signInWithGoogle();
   });
