@@ -44,8 +44,8 @@
   --cab-lo:     #111112;
 
   /* --- Typography --- */
-  --font-pixel: "Press Start 2P", monospace;  /* headlines, CTAs, labels */
-  --font-body:  "VT323", monospace;           /* body, scores, inputs    */
+  --font-pixel: "Press Start 2P", monospace;   /* headlines, CTAs, labels */
+  --font-body:  "Geist Pixel", monospace;      /* body, scores, inputs    */
 
   /* --- Sizing --- */
   --notch: 8px;            /* size of the stepped "pixel" corners       */
@@ -1246,7 +1246,7 @@ ol {
 /* The question itself */
 .question {
   margin: 0;
-  font-family: var(--font-body);   /* VT323 — reads more clearly than the pixel font at length */
+  font-family: var(--font-body);   /* Geist Pixel — reads more clearly than the pixel font at length */
   /* Floor raised to 20px: the app's own body text runs 22px+, so anything
      smaller than that reads as noticeably small next to everything else. */
   font-size: clamp(20px, 3.2cqi, 34px);
