@@ -933,11 +933,17 @@ ol {
    This screen carries the most of any: title, two CTAs, the guest note and
    the top-3 panel. Everything on it runs a little tighter than the app's
    defaults so it still fits a laptop's glass without scrolling. */
+#screen-onboarding {
+  /* Tops up the panel's own padding so the title sits as far from the top
+     edge of the glass as the content does from its sides. */
+  padding-block: clamp(6px, 1.4cqi, 18px);
+}
 #screen-onboarding .stack {
   gap: clamp(8px, 1.3cqi, 20px);
 }
 #screen-onboarding .onboard__head {
   gap: clamp(2px, 0.5cqi, 8px);
+  margin-bottom: clamp(10px, 1.8cqi, 20px);
 }
 #screen-onboarding .title {
   font-size: clamp(26px, 6.6cqi, 96px);
@@ -1253,7 +1259,19 @@ ol {
   letter-spacing: 0.5px;
   line-height: 1.5;
   color: var(--white);
-  text-align: center;
+  text-align: left;
+}
+
+/* What this question is worth, above it */
+.q-points {
+  align-self: flex-start;
+  margin: 0;
+  padding: 4px 10px;
+  font-family: var(--font-pixel);
+  font-size: clamp(8px, 1cqi, 12px);
+  letter-spacing: 1px;
+  color: var(--green);
+  box-shadow: inset 0 0 0 1px var(--green);
 }
 
 /* Questions with several answer parts: one box per part. On a wide screen
@@ -1275,8 +1293,8 @@ ol {
 
 /* "2 ANSWERS · 2 + 2 PTS" under the question */
 .q-hint {
-  align-self: center;
-  text-align: center;
+  align-self: flex-start;
+  text-align: left;
   font-family: var(--font-pixel);
   font-size: clamp(7px, 0.9cqi, 11px);
   letter-spacing: 1px;
@@ -2314,7 +2332,6 @@ ol {
    in the centred stack below it (the CTAs, the top-3 panel, etc. all stay
    exactly where they were). */
 @media (min-width: 768px) {
-  #screen-onboarding .onboard__head,
   #screen-no-quiz .onboard__head {
     /* A modest lift — enough to read as "higher", not so much that the gap
        to whatever's below it balloons past every other gap on the screen */
