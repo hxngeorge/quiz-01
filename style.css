@@ -2654,3 +2654,17 @@ body {
 .table {
   -webkit-text-stroke: 0.1px currentColor;
 }
+
+/* The answer box types at the same size as the question above it, following
+   the question's own length steps (long, then very long on wide screens). */
+@media (min-width: 768px) {
+  #screen-question .input                                   { font-size: clamp(17px, 2.55cqi, 27px); }
+  #screen-question:has(.question--long) .input              { font-size: clamp(15px, 2.05cqi, 22px); }
+}
+@media (max-width: 767px) {
+  #screen-question .input                                   { font-size: clamp(18px, 3.2cqi, 30px); }
+  #screen-question:has(.question--long) .input              { font-size: clamp(16px, 2.6cqi, 24px); }
+}
+@container (min-width: 700px) {
+  #screen-question:has(.question--xlong) .input             { font-size: clamp(14px, 1.7cqi, 18px); }
+}
