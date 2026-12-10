@@ -1466,6 +1466,7 @@ async function startQuiz() {
     state.current = 0;
     state.points = 0;
     state.elapsed = 0;
+    state.outcomes = [];
 
     // Dims the decorative corner icons while a quiz is in progress
     document.getElementById("crt").classList.add("is-playing");
@@ -2136,6 +2137,7 @@ function finishQuestion(outcome, earned, missed) {
   if (isLastQuestion) stopClock();
 
   state.points += earned;
+  state.outcomes.push(outcome);
 
   if (outcome === "right") {
     showCorrectScreen(earned, isLastQuestion);
@@ -2267,6 +2269,62 @@ async function showResults() {
 
   const rows = await loadTodayRows();
   document.getElementById("result-rank").textContent = rankIn(rows, state.myEntry);
+}
+
+
+/* =========================================================================
+   SHARE
+   A spoiler-free text summary of the run — the squares-and-score format
+   people paste into chats — copied to the clipboard, or handed to the
+   phone's own share sheet where there is one.
+   ========================================================================= */
+const SHARE_EMOJI = { right: "⭐", partial: "🤏🏻", wrong: "💣" };
+const SHARE_LINK = "sideques.vercel.app";
+
+function buildShareText() {
+  const marks = (state.outcomes || []).map(function (o) { return SHARE_EMOJI[o] || SHARE_EMOJI.wrong; });
+  const date = todayLabel().toLowerCase().replace(/(^|\s)([a-z])/g, function (m, sp, ch) { return sp + ch.toUpperCase(); });
+  return [
+    "👾 SIDEQUES",
+    "📋 Quiz - " + date,
+    marks.join(" ") + "  " + state.points + "/" + maxPossiblePoints() + " in " + formatDuration(state.elapsed),
+    "",
+    SHARE_LINK
+  ].join("\n");
+}
+
+async function shareResult() {
+  const text = buildShareText();
+  const btn = document.getElementById("btn-results-share");
+  const original = btn.textContent;
+
+  // Phones: the native share sheet. Cancelling it isn't an error.
+  if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+    try {
+      await navigator.share({ text: text });
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    copied = true;
+  } catch (err) {
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.body.appendChild(box);
+    box.select();
+    try { copied = document.execCommand("copy"); } catch (e) { copied = false; }
+    box.remove();
+  }
+
+  btn.textContent = copied ? "✓ COPIED" : "COULDN'T COPY";
+  setTimeout(function () { btn.textContent = original; }, 1800);
 }
 
 
@@ -2873,6 +2931,10 @@ async function init() {
 
   document.getElementById("btn-leaderboard").addEventListener("click", openLeaderboard);
   document.getElementById("btn-results-leaderboard").addEventListener("click", openLeaderboard);
+  document.getElementById("btn-results-share").addEventListener("click", function () {
+    playClickSound();
+    shareResult();
+  });
   document.getElementById("btn-noquiz-leaderboard").addEventListener("click", openLeaderboard);
 
   document.getElementById("tab-today").addEventListener("click", function () {
