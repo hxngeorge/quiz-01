@@ -684,6 +684,10 @@ function savedScoreToday() {
  * replay-block rules all live in one place.
  */
 function markPlayedToday(score) {
+  // A later re-save of the same score (e.g. confirming it from the account)
+  // keeps the details only this device knew: per-question results, seconds.
+  const before = savedScoreToday();
+  if (before && before.points === score.points) score = Object.assign({}, before, score);
   storageSet(KEY_PLAYED + todayKey(), "true");
   storageSet(KEY_SCORE + todayKey(), JSON.stringify(score));
 }
@@ -2230,7 +2234,7 @@ async function showResults() {
   // run it again. A real run counts, and locks this browser for today.
   const isPreview = state.quizMode === "preview";
   if (!isPreview) {
-    markPlayedToday({ points: state.points, time_display: timeDisplay, time_seconds: state.elapsed });
+    markPlayedToday({ points: state.points, time_display: timeDisplay, time_seconds: state.elapsed, outcomes: state.outcomes.slice() });
   }
 
   document.getElementById("result-score").textContent = state.points;
@@ -2279,23 +2283,38 @@ async function showResults() {
    phone's own share sheet where there is one.
    ========================================================================= */
 const SHARE_EMOJI = { right: "⭐", partial: "🤏🏻", wrong: "💣" };
-const SHARE_LINK = "sideques.vercel.app";
+const SHARE_LINK = "https://sideques.vercel.app";
 
-function buildShareText() {
-  const marks = (state.outcomes || []).map(function (o) { return SHARE_EMOJI[o] || SHARE_EMOJI.wrong; });
+function buildShareText(run) {
+  const marks = run.outcomes.map(function (o) { return SHARE_EMOJI[o] || SHARE_EMOJI.wrong; });
   const date = todayLabel().toLowerCase().replace(/(^|\s)([a-z])/g, function (m, sp, ch) { return sp + ch.toUpperCase(); });
   return [
     "👾 SIDEQUES",
     "📋 Quiz - " + date,
-    marks.join(" ") + "  " + state.points + "/" + maxPossiblePoints() + " in " + formatDuration(state.elapsed),
+    "",
+    marks.join(" ") + "  " + run.points + "/" + maxPossiblePoints() + " in " + formatDuration(run.seconds),
     "",
     SHARE_LINK
   ].join("\n");
 }
 
-async function shareResult() {
-  const text = buildShareText();
-  const btn = document.getElementById("btn-results-share");
+/** Today's run as a share-ready record: the one just finished, or the one
+ *  this device saved earlier. Null when the per-question results are gone. */
+function currentRun() {
+  if (state.outcomes && state.outcomes.length && document.getElementById("screen-results").classList.contains("is-active")) {
+    return { outcomes: state.outcomes, points: state.points, seconds: state.elapsed };
+  }
+  const saved = savedScoreToday();
+  if (saved && Array.isArray(saved.outcomes) && saved.outcomes.length && typeof saved.time_seconds === "number") {
+    return { outcomes: saved.outcomes, points: saved.points, seconds: saved.time_seconds };
+  }
+  return null;
+}
+
+async function shareResult(btn) {
+  const run = currentRun();
+  if (!run) return;
+  const text = buildShareText(run);
   const original = btn.textContent;
 
   // Phones: the native share sheet. Cancelling it isn't an error.
@@ -2628,6 +2647,7 @@ function handleStart() {
 
 /** Fills in the "already played" block from the saved score. */
 function fillPlayedBlock() {
+  document.getElementById("played-share-row").hidden = !currentRun();
   const scoreEl = document.getElementById("played-score");
   const timeEl  = document.getElementById("played-time");
   const saved   = savedScoreToday();
@@ -2931,9 +2951,12 @@ async function init() {
 
   document.getElementById("btn-leaderboard").addEventListener("click", openLeaderboard);
   document.getElementById("btn-results-leaderboard").addEventListener("click", openLeaderboard);
-  document.getElementById("btn-results-share").addEventListener("click", function () {
-    playClickSound();
-    shareResult();
+  ["btn-results-share", "btn-played-share"].forEach(function (id) {
+    const btn = document.getElementById(id);
+    btn.addEventListener("click", function () {
+      playClickSound();
+      shareResult(btn);
+    });
   });
   document.getElementById("btn-noquiz-leaderboard").addEventListener("click", openLeaderboard);
 
