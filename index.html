@@ -133,6 +133,9 @@
                     <!-- FULL LEADERBOARD already lives in the top-3 panel
                          below, so this is STATS alone — only shown once
                          signed in, since a guest has none to see. -->
+                    <div class="results-guest" id="played-guest-cta" hidden>
+                      <button class="btn btn--ghost" id="btn-played-signin">▶ SIGN IN TO SAVE THIS SCORE</button>
+                    </div>
                     <div class="btn-row" id="played-btn-row" hidden>
                       <button class="btn btn--pink" id="btn-played-stats">◆ STATS</button>
                     </div>
@@ -170,6 +173,7 @@
 
                   <!-- Group 1: the question and its picture stay together -->
                   <div class="q-group">
+                    <p class="q-points" id="q-points">★ 0 PTS</p>
                     <h2 class="question" id="q-text">—</h2>
                     <p class="q-hint" id="q-hint" hidden></p>
 
