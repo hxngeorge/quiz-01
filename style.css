@@ -767,12 +767,12 @@ ol {
 /* Outlined pill (used for today's date) */
 .pill {
   display: inline-block;
-  padding: 2px 12px;
+  padding: 1px 10px;
   font-family: var(--font-body);
-  font-size: clamp(15px, 1.8cqi, 24px);
-  letter-spacing: 2px;
-  color: var(--white);
-  border: 2px solid var(--white);
+  font-size: clamp(12px, 1.35cqi, 16px);
+  letter-spacing: 1px;
+  color: var(--dim);
+  border: 1px solid rgba(240, 240, 240, 0.28);
   border-radius: 999px;
 }
 
@@ -949,8 +949,8 @@ ol {
   font-size: clamp(26px, 6.6cqi, 96px);
 }
 #screen-onboarding .pill {
-  padding: 4px 12px;
-  font-size: clamp(12px, 1.3cqi, 18px);
+  padding: 1px 10px;
+  font-size: clamp(12px, 1.35cqi, 16px);
 }
 /* The two actions and the note that qualifies them read as one block, so they
    sit closer to each other than to anything else on the screen. */
@@ -2548,22 +2548,21 @@ ol {
 
 /* =========================================================================
    Laptop / tablet: Geist Pixel runs bigger than the font it replaced, so
-   body text steps down a notch here. Phones keep their sizes.
+   body text steps down a notch (phones get their own step at the end of the file).
    ========================================================================= */
 @media (min-width: 768px) {
-  body            { font-size: 19px; }
-  .table          { font-size: 19px; }
-  .pill           { font-size: clamp(13px, 1.55cqi, 21px); }
-  .input          { font-size: clamp(19px, 2.4cqi, 31px); }
-  .option         { font-size: clamp(16px, 1.9cqi, 24px); }
-  .question       { font-size: clamp(18px, 2.8cqi, 30px); }
-  .question--long { font-size: clamp(16px, 2.25cqi, 24px); }
-  .info-scroll p  { font-size: clamp(14px, 1.55cqi, 18px); }
-  .hint__text     { font-size: clamp(13px, 1.5cqi, 19px); }
-  .boot__status   { font-size: clamp(18px, 2.1cqi, 27px); }
+  body            { font-size: 18px; }
+  .table          { font-size: 18px; }
+  .input          { font-size: clamp(18px, 2.2cqi, 28px); }
+  .option         { font-size: clamp(15px, 1.75cqi, 22px); }
+  .question       { font-size: clamp(17px, 2.55cqi, 27px); }
+  .question--long { font-size: clamp(15px, 2.05cqi, 22px); }
+  .info-scroll p  { font-size: clamp(13px, 1.4cqi, 17px); }
+  .hint__text     { font-size: clamp(12px, 1.4cqi, 17px); }
+  .boot__status   { font-size: clamp(17px, 1.9cqi, 24px); }
 }
 @container (min-width: 700px) {
-  .question--xlong { font-size: clamp(15px, 1.85cqi, 20px); }
+  .question--xlong { font-size: clamp(14px, 1.7cqi, 18px); }
 }
 
 /* =========================================================================
@@ -2580,4 +2579,78 @@ ol {
     flex: 1 0 auto;
     justify-content: space-evenly;
   }
+}
+
+/* Share button inside the "already played" card */
+.played__share {
+  display: flex;
+  justify-content: center;
+  margin-top: clamp(6px, 1cqi, 12px);
+}
+
+/* Phones: the same step down, a couple of pixels off each size */
+@media (max-width: 767px) {
+  body            { font-size: 20px; }
+  .table          { font-size: 20px; }
+  .input          { font-size: clamp(20px, 2.8cqi, 30px); }
+  .option         { font-size: clamp(17px, 2.2cqi, 24px); }
+  .question       { font-size: clamp(18px, 3.2cqi, 30px); }
+  .question--long { font-size: clamp(16px, 2.6cqi, 24px); }
+  .info-scroll p  { font-size: clamp(15px, 1.8cqi, 18px); }
+  .hint__text     { font-size: clamp(14px, 1.7cqi, 19px); }
+  .boot__status   { font-size: clamp(18px, 2.4cqi, 26px); }
+}
+
+/* =========================================================================
+   Geist Pixel only ships in one weight, so its letters get a hairline
+   outline in their own colour to read a touch bolder. The pixel headline
+   font keeps none, and anything that sets the body font itself is put back.
+   ========================================================================= */
+body {
+  -webkit-text-stroke: 0.4px currentColor;
+}
+.deco,
+.sticker-tape,
+.sticker-dot,
+.modal-title,
+.info-heading,
+.title,
+.tag,
+.btn,
+.cta__who,
+.qbar,
+.q-points,
+.q-hint,
+.q-image__fail,
+.q-media__fail,
+.option__letter,
+.verdict__word,
+.points,
+.reveal__answer,
+.banner,
+.chart__value,
+.chart__day,
+.stat dt,
+.chart__foot,
+.stats-streakline,
+.results__row dt,
+.results-guest__saved,
+.tab,
+.preview-banner,
+.played__score,
+.table th {
+  -webkit-text-stroke: 0;
+}
+.sticker-tape small,
+.info-scroll p,
+.boot__status,
+.pill,
+.input,
+.hint__text,
+.hint__btn,
+.qbar__time b,
+.question,
+.option,
+.table {
+  -webkit-text-stroke: 0.4px currentColor;
 }
