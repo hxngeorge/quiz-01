@@ -2607,7 +2607,7 @@ ol {
    font keeps none, and anything that sets the body font itself is put back.
    ========================================================================= */
 body {
-  -webkit-text-stroke: 0.4px currentColor;
+  -webkit-text-stroke: 0.1px currentColor;
 }
 .deco,
 .sticker-tape,
@@ -2652,5 +2652,5 @@ body {
 .question,
 .option,
 .table {
-  -webkit-text-stroke: 0.4px currentColor;
+  -webkit-text-stroke: 0.1px currentColor;
 }
