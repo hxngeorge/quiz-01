@@ -128,7 +128,7 @@
                       <span class="tag">ALREADY PLAYED TODAY <b>&gt;&gt;</b></span>
                       <p class="played__score" id="played-score">—</p>
                       <p class="played__time" id="played-time"></p>
-                      <p class="played__note">COME BACK TOMORROW FOR 3 NEW QUESTIONS</p>
+                      <p class="played__note">COME BACK TOMORROW IN <b id="played-countdown">--:--:--</b></p>
                       <div class="played__share" id="played-share-row" hidden>
                         <button class="btn btn--pink" id="btn-played-share">▶ SHARE</button>
                       </div>
@@ -157,6 +157,9 @@
                       <p class="onboard__count">PLAYERS TODAY: <b id="player-count">–</b></p>
                     </div>
                   </div>
+
+                  <!-- Same answer key, for anyone back after playing -->
+                  <div class="review-slot" id="review-played" hidden></div>
                 </div>
               </section>
 
@@ -289,6 +292,9 @@
               <!-- ── SCREEN 5: FINAL RESULTS ── -->
               <section class="screen" id="screen-results">
                 <div class="stack">
+                  <!-- Everything above the answer review. Sized in app.js so
+                       only a glimpse of the review shows without scrolling. -->
+                  <div class="results-top">
                   <h2 class="banner">══ GAME COMPLETE ══</h2>
 
                   <div class="frame results">
@@ -322,6 +328,10 @@
                     <button class="btn btn--pink" id="btn-results-share">▶ SHARE</button>
                     <button class="btn" id="btn-results-leaderboard">▶ SEE LEADERBOARD</button>
                   </div>
+                  </div>
+
+                  <!-- Read-only answer key, filled in by renderReview() -->
+                  <div class="review-slot" id="review-results"></div>
                 </div>
               </section>
 
