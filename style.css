@@ -2668,3 +2668,180 @@ body {
 @container (min-width: 700px) {
   #screen-question:has(.question--xlong) .input             { font-size: clamp(14px, 1.7cqi, 18px); }
 }
+
+/* =========================================================================
+   Answer review: the day's three questions, each with its answer folded away
+   ========================================================================= */
+.review-slot {
+  width: 100%;
+  text-align: left;
+}
+.review {
+  padding: 22px clamp(14px, 2.4cqi, 24px) 6px;
+}
+.review.frame::before {
+  background: var(--green);
+}
+.review__heading {
+  margin: 0 0 6px;
+  font-family: var(--font-pixel);
+  font-size: clamp(9px, 1.1cqi, 13px);
+  font-weight: normal;
+  letter-spacing: 1px;
+  line-height: 1.5;
+  color: var(--green);
+}
+.review__intro {
+  margin: 0 0 8px;
+  font-size: clamp(14px, 1.5cqi, 18px);
+  line-height: 1.35;
+  color: var(--dim);
+}
+.review__item {
+  padding: 12px 0 14px;
+  border-top: 1px dashed rgba(57, 255, 20, 0.35);
+}
+.review__q {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 14px;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  color: var(--white);
+  background: none;
+  cursor: pointer;
+}
+.review__q:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 4px;
+}
+.review__label {
+  display: block;
+  margin: 0 0 6px;
+  font-family: var(--font-pixel);
+  font-size: clamp(8px, 0.95cqi, 11px);
+  letter-spacing: 1px;
+  color: var(--dim);
+}
+.review__q .review__label {
+  margin: 0;
+  color: var(--white);
+}
+.review__label--answer {
+  margin-top: 14px;
+  margin-bottom: 4px;
+}
+.review__question {
+  margin: 0;
+  font-size: clamp(16px, 1.9cqi, 22px);
+  line-height: 1.45;
+  color: var(--white);
+}
+.review__chevron {
+  width: clamp(11px, 1.3cqi, 15px);
+  height: clamp(11px, 1.3cqi, 15px);
+  margin: -5px 6px 0 0;
+  border-right: 3px solid var(--green);
+  border-bottom: 3px solid var(--green);
+  transform: rotate(45deg);
+  transition: transform 220ms ease, margin 220ms ease;
+}
+.review__item.is-open .review__chevron {
+  transform: rotate(225deg);
+  margin-top: 5px;
+}
+.review__image {
+  display: block;
+  max-width: 100%;
+  max-height: 22cqi;
+  margin-top: 10px;
+  object-fit: contain;
+}
+
+/* Height animates through the grid row trick; a folded answer stays out of
+   the tab order and the accessibility tree. */
+.review__panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows 260ms ease, opacity 200ms ease, visibility 0s linear 260ms;
+}
+.review__item.is-open .review__panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition: grid-template-rows 260ms ease, opacity 220ms ease 40ms, visibility 0s;
+}
+.review__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.review__item.is-open .review__inner {
+  padding-top: 12px;
+}
+.review__answer {
+  margin: 0;
+  font-size: clamp(16px, 1.9cqi, 22px);
+  line-height: 1.45;
+  color: var(--green);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review__panel,
+  .review__item.is-open .review__panel,
+  .review__chevron {
+    transition: none;
+  }
+}
+
+/* Countdown on the "already played" card */
+.played__note b {
+  font-weight: normal;
+  color: var(--green);
+  letter-spacing: 1px;
+}
+
+/* Leaderboard rows (full table and the Top 3 box) are set in the main pixel
+   font, at a smaller size because it runs much wider than the body font. */
+.table td,
+.top3__row {
+  font-family: var(--font-pixel);
+  -webkit-text-stroke: 0;
+}
+.table td {
+  font-size: clamp(10px, 1.25cqi, 14px);
+}
+.top3__row {
+  font-size: clamp(10px, 1.35cqi, 15px);
+  line-height: 1.8;
+}
+@media (max-width: 767px) {
+  .table td   { font-size: clamp(10px, 3cqi, 13px); }
+  .top3__row  { font-size: clamp(10px, 3.1cqi, 13px); }
+}
+
+/* Tighter column padding so more of each name fits; anything still too long
+   is cut off with an ellipsis. */
+.table td,
+.table th {
+  padding-left: 2px;
+  padding-right: 2px;
+}
+.table td:nth-child(2),
+.table th:nth-child(2) {
+  padding-left: 6px;
+}
+
+/* Everything above the answer review on the results screen; app.js gives it
+   a minimum height so the review starts near the bottom of the glass. */
+.results-top {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(12px, 2cqi, 28px);
+  min-height: var(--results-fold, 0px);
+}
