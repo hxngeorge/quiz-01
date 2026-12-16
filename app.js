@@ -34,6 +34,7 @@ const MAX_PARTS = 4;
 const KEY_SOUND  = "soundEnabled";
 const KEY_PLAYED = "quizPlayed_";   // + today's date, e.g. quizPlayed_2026-11-09
 const KEY_SCORE  = "quizScore_";    // + today's date
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;   // the quiz day runs on India time
 const KEY_INFO_SEEN = "quizInfoSeen";   // has this device ever closed the "how to play" popup
 
 
@@ -595,20 +596,34 @@ async function loadTodaysQuestions() {
  * looking up today's row in the Google Sheet.
  * Built from the local date, so it rolls over at the player's midnight.
  */
-function todayKey() {
-  const d = new Date();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day   = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${month}-${day}`;
+/**
+ * The quiz runs on India time: a new day's questions go live at 12am IST
+ * wherever the player is, so every date here is read off an IST clock
+ * rather than the device's own. (Shifting the instant by +5:30 and reading
+ * its UTC fields gives the IST wall-clock date.)
+ */
+function istNow() {
+  return new Date(Date.now() + IST_OFFSET_MS);
 }
 
-/** A date N days from today, in the same "YYYY-MM-DD" shape as todayKey(). */
+function todayKey() {
+  const d = istNow();
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day   = String(d.getUTCDate()).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${month}-${day}`;
+}
 function dateKeyOffset(deltaDays) {
-  const d = new Date();
-  d.setDate(d.getDate() + deltaDays);
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day   = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${month}-${day}`;
+  const d = istNow();
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day   = String(d.getUTCDate()).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${month}-${day}`;
+}
+
+/** Milliseconds until the next 12am IST, when the next quiz goes live. */
+function msUntilNextQuiz() {
+  const dayMs = 24 * 60 * 60 * 1000;
+  return dayMs - ((Date.now() + IST_OFFSET_MS) % dayMs);
 }
 
 /** Today as "MON 09 NOV 2026" — the version players see. */
@@ -616,9 +631,9 @@ function todayLabel() {
   const days   = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
   const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN",
                   "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-  const d = new Date();
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${days[d.getDay()]} ${day} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  const d = istNow();
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${days[d.getUTCDay()]} ${day} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 
@@ -2247,8 +2262,10 @@ async function showResults() {
   document.getElementById("results-guest-cta").hidden =
     isPreview || Boolean(state.authUser) || !firebase.ready;
   document.getElementById("results-guest-saved").hidden = true;
+  renderReview(document.getElementById("review-results"), "review-results");
 
   showScreen("screen-results");
+  updateResultsFold();
   playFanfareSound();
 
   if (isPreview) {
@@ -2350,6 +2367,133 @@ async function shareResult(btn) {
   setTimeout(function () { btn.textContent = original; }, 1800);
 }
 
+
+/* =========================================================================
+   ANSWER REVIEW
+   A collapsed, read-only list of today's questions and their answer key,
+   shown under the results (and on the "already played" screen). It reads
+   state.questions — the same data the quiz ran on — and never what the
+   player typed, so it can't show a wrong answer as the right one, and it
+   touches no score, rank or streak.
+   ========================================================================= */
+
+/** The answer key for one question, one line per answer part. */
+function answerLines(question) {
+  if (question.type === "mcq") return [question.options[question.correct]];
+  return partsOf(question).map(function (part) { return part.answers[0]; });
+}
+
+/**
+ * Sizes the part of the results screen above the answer review so the review
+ * starts near the bottom edge of the glass: the player sees the top of its
+ * card as a hint to scroll, not the whole thing.
+ */
+const REVIEW_PEEK_PX = 64;
+function updateResultsFold() {
+  const screen = document.getElementById("screen-results");
+  const panel = document.querySelector(".panel");
+  if (!screen || !panel) return;
+  const cs = getComputedStyle(panel);
+  const inner = panel.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const gap = parseFloat(getComputedStyle(screen.querySelector(".stack")).rowGap) || 0;
+  screen.style.setProperty("--results-fold", Math.max(0, inner - REVIEW_PEEK_PX - gap) + "px");
+}
+
+/** Fills a slot with the review section: every question visible, each with
+ *  its own collapsed answer. Leaves it empty (and hidden) if today's
+ *  questions aren't there to show. */
+function renderReview(slot, idPrefix) {
+  slot.innerHTML = "";
+  const questions = state.questions;
+  const usable = questions.length > 0 && questions.every(function (q) {
+    return q && q.text && answerLines(q).every(Boolean);
+  });
+  if (!usable) {
+    slot.hidden = true;
+    return;
+  }
+  slot.hidden = false;
+
+  const frame = document.createElement("div");
+  frame.className = "frame review";
+
+  const heading = document.createElement("h3");
+  heading.className = "review__heading";
+  heading.textContent = "TODAY'S QUESTIONS & ANSWERS";
+  const intro = document.createElement("p");
+  intro.className = "review__intro";
+  intro.textContent = "Take your time. Revisit today's questions and discover the answers.";
+  frame.append(heading, intro);
+
+  questions.forEach(function (q, i) {
+    const item = document.createElement("article");
+    item.className = "review__item";
+    const answerId = idPrefix + "-answer-" + (i + 1);
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "review__q";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-controls", answerId);
+
+    const label = document.createElement("span");
+    label.className = "review__label";
+    label.textContent = "QUESTION " + String(i + 1).padStart(2, "0");
+    const chevron = document.createElement("span");
+    chevron.className = "review__chevron";
+    chevron.setAttribute("aria-hidden", "true");
+    toggle.append(label, chevron);
+    item.appendChild(toggle);
+
+    const panel = document.createElement("div");
+    panel.className = "review__panel";
+    panel.id = answerId;
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-label", "Question " + (i + 1) + " and its answer");
+    const inner = document.createElement("div");
+    inner.className = "review__inner";
+
+    const text = document.createElement("p");
+    text.className = "review__question";
+    text.textContent = q.text;
+    inner.appendChild(text);
+
+    if (q.image) {
+      const img = document.createElement("img");
+      img.className = "review__image";
+      img.alt = "Picture for question " + (i + 1);
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.onerror = function () { img.remove(); };
+      img.src = q.image;
+      inner.appendChild(img);
+    }
+
+    const ansLabel = document.createElement("p");
+    ansLabel.className = "review__label review__label--answer";
+    ansLabel.textContent = "CORRECT ANSWER";
+    inner.appendChild(ansLabel);
+    answerLines(q).forEach(function (line) {
+      const p = document.createElement("p");
+      p.className = "review__answer";
+      p.textContent = line;
+      inner.appendChild(p);
+    });
+    panel.appendChild(inner);
+    item.appendChild(panel);
+
+    toggle.addEventListener("click", function () {
+      const open = toggle.getAttribute("aria-expanded") !== "true";
+      toggle.setAttribute("aria-expanded", String(open));
+      item.classList.toggle("is-open", open);
+      playClickSound();
+    });
+
+    frame.appendChild(item);
+  });
+
+  slot.appendChild(frame);
+}
 
 /* =========================================================================
    LEADERBOARD
@@ -2650,8 +2794,42 @@ function handleStart() {
 }
 
 /** Fills in the "already played" block from the saved score. */
+let playedCountdownTimer = null;
+
+/** Ticks "COME BACK TOMORROW IN HH:MM:SS" down to 12am IST, then reloads
+ *  into the new day's quiz (only if the player is still on the front page). */
+function startPlayedCountdown() {
+  clearInterval(playedCountdownTimer);
+  const el = document.getElementById("played-countdown");
+  if (!el) return;
+
+  function tick() {
+    const left = msUntilNextQuiz();
+    const total = Math.floor(left / 1000);
+    const pad = function (n) { return String(n).padStart(2, "0"); };
+    el.textContent = pad(Math.floor(total / 3600)) + ":" + pad(Math.floor(total / 60) % 60) + ":" + pad(total % 60);
+  }
+  tick();
+  const dayAtStart = todayKey();
+  playedCountdownTimer = setInterval(function () {
+    tick();
+    if (todayKey() === dayAtStart) return;
+    clearInterval(playedCountdownTimer);
+    const onFront = document.getElementById("screen-onboarding").classList.contains("is-active");
+    if (onFront) location.reload();
+  }, 1000);
+}
+
+function stopPlayedCountdown() {
+  clearInterval(playedCountdownTimer);
+}
+
 function fillPlayedBlock() {
+  startPlayedCountdown();
   document.getElementById("played-share-row").hidden = !currentRun();
+  const reviewSlot = document.getElementById("review-played");
+  if (reviewSlot.firstChild) reviewSlot.hidden = false;
+  else renderReview(reviewSlot, "review-played");
   const scoreEl = document.getElementById("played-score");
   const timeEl  = document.getElementById("played-time");
   const saved   = savedScoreToday();
@@ -2686,7 +2864,12 @@ function prepareOpeningScreen(id) {
     const played = state.quizMode !== "preview" && hasPlayedToday();
     document.getElementById("cta-block").hidden = played;
     document.getElementById("played-block").hidden = !played;
-    if (played) fillPlayedBlock();
+    if (played) {
+      fillPlayedBlock();
+    } else {
+      stopPlayedCountdown();
+      document.getElementById("review-played").hidden = true;
+    }
   }
   if (id === "screen-no-quiz") {
     document.getElementById("no-quiz-date").textContent = todayLabel();
@@ -2955,6 +3138,7 @@ async function init() {
 
   document.getElementById("btn-leaderboard").addEventListener("click", openLeaderboard);
   document.getElementById("btn-results-leaderboard").addEventListener("click", openLeaderboard);
+  window.addEventListener("resize", updateResultsFold);
   ["btn-results-share", "btn-played-share"].forEach(function (id) {
     const btn = document.getElementById(id);
     btn.addEventListener("click", function () {
