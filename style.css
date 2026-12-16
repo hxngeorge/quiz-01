@@ -2845,3 +2845,12 @@ body {
   gap: clamp(12px, 2cqi, 28px);
   min-height: var(--results-fold, 0px);
 }
+
+/* The countdown label is the longest tag on the page; on a phone it needs a
+   little less padding and spacing to fit inside the card's width. */
+@media (max-width: 767px) {
+  #played-block .tag {
+    padding: 8px 10px;
+    letter-spacing: 0;
+  }
+}
