@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Geist+Pixel&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=20261217">
+  <link rel="stylesheet" href="style.css?v=20261220">
 </head>
 <body data-page="player">
   <main class="page">
@@ -125,10 +125,9 @@
                        page — see fillPlayedBlock() in app.js. -->
                   <div class="cta" id="played-block" hidden>
                     <div class="frame">
-                      <span class="tag">ALREADY PLAYED TODAY <b>&gt;&gt;</b></span>
+                      <span class="tag">COME BACK TOMORROW IN <b id="played-countdown">--:--:--</b></span>
                       <p class="played__score" id="played-score">—</p>
                       <p class="played__time" id="played-time"></p>
-                      <p class="played__note">COME BACK TOMORROW IN <b id="played-countdown">--:--:--</b></p>
                       <div class="played__share" id="played-share-row" hidden>
                         <button class="btn btn--pink" id="btn-played-share">▶ SHARE</button>
                       </div>
@@ -516,6 +515,6 @@
   <!-- Your settings first, then the game. Both are ordinary scripts (not
        modules) so the page also works when opened straight from the folder. -->
   <script src="firebase-config.js"></script>
-  <script src="app.js?v=20261217" onerror="bootFailed()"></script>
+  <script src="app.js?v=20261220" onerror="bootFailed()"></script>
 </body>
 </html>
