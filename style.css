@@ -177,7 +177,15 @@ ol {
     inset 0 0 50px rgba(0, 0, 0, 0.85),
     inset 0 0 0 3px #000;
   container-type: inline-size;          /* lets text scale with the screen (cqi units) */
-  animation: crt-flicker 8s infinite;
+}
+
+/* The faint whole-screen flicker is a 1.5% brightness wobble — invisible on
+   a phone, but it makes the browser redraw this entire rounded, clipped,
+   effect-heavy screen on every tick, which shows up as lag when scrolling and
+   tapping. So it only runs where there's a mouse and a bigger, stronger
+   machine behind it. */
+@media (hover: hover) and (pointer: fine) {
+  .crt { animation: crt-flicker 8s infinite; }
 }
 
 /* CRT effect: soft vignette — edges fade to black, barely any green */
