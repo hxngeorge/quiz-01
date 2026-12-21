@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Geist+Pixel&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=20261221a">
+  <link rel="stylesheet" href="style.css?v=20261221b">
 </head>
 <body data-page="player">
   <main class="page">
@@ -24,6 +24,31 @@
 
         <!-- The CRT glass (scanlines + vignette come from CSS ::before/::after) -->
         <div class="crt" id="crt">
+          <!-- Keeps --cqi (1% of this screen's width) and data-cw (which width
+               bands it is in) current. This replaces CSS container queries,
+               which made every keystroke and screen change slow on phones. -->
+          <script>
+            (function () {
+              var crt = document.getElementById("crt");
+              if (!crt) return;
+              function apply(w) {
+                var bands = [];
+                if (w >= 700) bands.push("min700");
+                if (w <= 700) bands.push("max700");
+                if (w <= 820) bands.push("max820");
+                crt.style.setProperty("--cqi", (w / 100) + "px");
+                crt.setAttribute("data-cw", bands.join(" "));
+              }
+              apply(crt.clientWidth);
+              if (window.ResizeObserver) {
+                new ResizeObserver(function (entries) {
+                  apply(entries[0].contentRect.width);
+                }).observe(crt);
+              } else {
+                window.addEventListener("resize", function () { apply(crt.clientWidth); });
+              }
+            })();
+          </script>
 
           <!-- Background decoration: pixel stars + floating icons -->
           <div class="crt__stars" aria-hidden="true"></div>
@@ -523,6 +548,6 @@
   <!-- Your settings first, then the game. Both are ordinary scripts (not
        modules) so the page also works when opened straight from the folder. -->
   <script src="firebase-config.js"></script>
-  <script src="app.js?v=20261221a" onerror="bootFailed()"></script>
+  <script src="app.js?v=20261221b" onerror="bootFailed()"></script>
 </body>
 </html>
