@@ -1520,12 +1520,12 @@ ol {
 }
 
 /* ---- Question screen: everything arrives in sequence ---- */
-#screen-question.is-active .qbar      { animation: rise-in 260ms ease-out both; }
-#screen-question.is-active .question  { animation: rise-in 320ms ease-out 80ms both; }
-#screen-question.is-active .q-image   { animation: rise-in 320ms ease-out 120ms both; }
-#screen-question.is-active .q-media   { animation: rise-in 320ms ease-out 120ms both; }
-#screen-question.is-active .field     { animation: rise-in 320ms ease-out 200ms both; }
-#screen-question.is-active .option    { animation: rise-in 300ms ease-out both; }
+#screen-question.is-active .qbar      { animation: rise-in 200ms ease-out both; }
+#screen-question.is-active .question  { animation: rise-in 240ms ease-out 30ms both; }
+#screen-question.is-active .q-image   { animation: rise-in 240ms ease-out 50ms both; }
+#screen-question.is-active .q-media   { animation: rise-in 240ms ease-out 50ms both; }
+#screen-question.is-active .field     { animation: rise-in 240ms ease-out 80ms both; }
+#screen-question.is-active .option    { animation: rise-in 220ms ease-out both; }
 #screen-question.is-active .option:nth-child(1) { animation-delay: 160ms; }
 #screen-question.is-active .option:nth-child(2) { animation-delay: 230ms; }
 #screen-question.is-active .option:nth-child(3) { animation-delay: 300ms; }
@@ -1683,16 +1683,16 @@ ol {
   animation: glitch 360ms steps(2, end) 120ms 2;
 }
 .screen--verdict.is-active .points {
-  animation: rise-in 320ms ease-out 160ms both;
+  animation: rise-in 240ms ease-out 70ms both;
 }
 .screen--verdict.is-active .reveal {
-  animation: rise-in 320ms ease-out 260ms both;
+  animation: rise-in 240ms ease-out 120ms both;
 }
 .screen--verdict.is-active .total {
-  animation: rise-in 320ms ease-out 320ms both;
+  animation: rise-in 240ms ease-out 150ms both;
 }
 .screen--verdict.is-active .btn {
-  animation: rise-in 320ms ease-out 420ms both;
+  animation: rise-in 240ms ease-out 200ms both;
 }
 
 /* A slow breath on the verdict once it has landed */
@@ -1916,11 +1916,11 @@ ol {
 }
 
 /* Each row slides in after the one above */
-#screen-results.is-active .banner      { animation: rise-in 320ms ease-out both; }
-#screen-results.is-active .results__row:nth-child(1) { animation: rise-in 300ms ease-out 140ms both; }
-#screen-results.is-active .results__row:nth-child(2) { animation: rise-in 300ms ease-out 240ms both; }
-#screen-results.is-active .results__row:nth-child(3) { animation: rise-in 300ms ease-out 340ms both; }
-#screen-results.is-active .btn         { animation: rise-in 300ms ease-out 460ms both; }
+#screen-results.is-active .banner      { animation: rise-in 240ms ease-out both; }
+#screen-results.is-active .results__row:nth-child(1) { animation: rise-in 220ms ease-out 60ms both; }
+#screen-results.is-active .results__row:nth-child(2) { animation: rise-in 220ms ease-out 100ms both; }
+#screen-results.is-active .results__row:nth-child(3) { animation: rise-in 220ms ease-out 140ms both; }
+#screen-results.is-active .btn         { animation: rise-in 220ms ease-out 190ms both; }
 
 /* --- Leaderboard --- */
 .tabs {
@@ -2009,9 +2009,9 @@ ol {
   color: var(--green);
 }
 
-#screen-leaderboard.is-active .banner { animation: rise-in 300ms ease-out both; }
-#screen-leaderboard.is-active .tabs   { animation: rise-in 300ms ease-out 100ms both; }
-#screen-leaderboard.is-active .board  { animation: rise-in 300ms ease-out 180ms both; }
+#screen-leaderboard.is-active .banner { animation: rise-in 220ms ease-out both; }
+#screen-leaderboard.is-active .tabs   { animation: rise-in 220ms ease-out 50ms both; }
+#screen-leaderboard.is-active .board  { animation: rise-in 220ms ease-out 90ms both; }
 
 /* --- Preview banner (admin testing a draft via ?preview=true) --- */
 .preview-banner {
@@ -2611,60 +2611,6 @@ ol {
   .boot__status   { font-size: clamp(18px, calc(2.4 * var(--cqi)), 26px); }
 }
 
-/* =========================================================================
-   Geist Pixel only ships in one weight, so its letters get a hairline
-   outline in their own colour to read a touch bolder. The pixel headline
-   font keeps none, and anything that sets the body font itself is put back.
-   ========================================================================= */
-body {
-  -webkit-text-stroke: 0.1px currentColor;
-}
-.deco,
-.sticker-tape,
-.sticker-dot,
-.modal-title,
-.info-heading,
-.title,
-.tag,
-.btn,
-.cta__who,
-.qbar,
-.q-points,
-.q-hint,
-.q-image__fail,
-.q-media__fail,
-.option__letter,
-.verdict__word,
-.points,
-.reveal__answer,
-.banner,
-.chart__value,
-.chart__day,
-.stat dt,
-.chart__foot,
-.stats-streakline,
-.results__row dt,
-.results-guest__saved,
-.tab,
-.preview-banner,
-.played__score,
-.table th {
-  -webkit-text-stroke: 0;
-}
-.sticker-tape small,
-.info-scroll p,
-.boot__status,
-.pill,
-.input,
-.hint__text,
-.hint__btn,
-.qbar__time b,
-.question,
-.option,
-.table {
-  -webkit-text-stroke: 0.1px currentColor;
-}
-
 /* The answer box types at the same size as the question above it, following
    the question's own length steps (long, then very long on wide screens). */
 @media (min-width: 768px) {
@@ -2819,7 +2765,6 @@ body {
 .table td,
 .top3__row {
   font-family: var(--font-pixel);
-  -webkit-text-stroke: 0;
 }
 .table td {
   font-size: clamp(10px, calc(1.25 * var(--cqi)), 14px);
