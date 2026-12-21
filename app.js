@@ -772,6 +772,28 @@ function getAudioContext() {
 }
 
 /**
+ * Sets the sound engine up before it's needed. Creating it for the first time
+ * is slow on phones, and if that happens inside the very first button press
+ * the whole tap feels stuck. So it's built while the page sits idle after
+ * loading (suspended — browsers won't let it make noise yet), and woken the
+ * moment a finger first touches the screen, a little before the tap lands.
+ */
+function prepareAudio() {
+  const build = function () {
+    if (audioCtx) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audioCtx = new Ctx();
+  };
+  (window.requestIdleCallback || function (fn) { return setTimeout(fn, 400); })(build);
+
+  const wake = function () {
+    build();
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  };
+  document.addEventListener("pointerdown", wake, { once: true, passive: true });
+}
+
+/**
  * Plays one short note.
  *   freq     — pitch in hertz (e.g. 523 is C5)
  *   type     — "square" or "sawtooth" (the 8-bit sounding waveforms)
@@ -3266,6 +3288,7 @@ async function init() {
   if (dateEl) dateEl.textContent = todayLabel();
 
   loadSoundPreference();
+  prepareAudio();
 
   // --- Buttons ---
   document.getElementById("sound-toggle").addEventListener("click", toggleSound);
