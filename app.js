@@ -36,6 +36,7 @@ const KEY_PLAYED = "quizPlayed_";   // + today's date, e.g. quizPlayed_2026-11-0
 const KEY_SCORE  = "quizScore_";    // + today's date
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;   // the quiz day runs on India time
 const KEY_INFO_SEEN = "quizInfoSeen";   // has this device ever closed the "how to play" popup
+const KEY_HAS_ACCOUNT = "quizSignedIn"; // has anyone ever signed in on this device (see ensureAuth)
 
 
 /* =========================================================================
@@ -209,7 +210,7 @@ function cellText(value) {
  * Downloads the sheet and returns one plain object per row, keyed by the
  * column headings (lower-cased), e.g. { date: "2026-11-09", q1_text: "…" }.
  */
-async function fetchSheetRows() {
+async function fetchSheetRows(onlyDay) {
   // A page opened by double-clicking the file has no web address at all
   // (its address bar shows file://…), and browsers refuse to let a page
   // like that fetch anything from docs.google.com. Catching this up front
@@ -223,9 +224,23 @@ async function fetchSheetRows() {
     );
   }
 
-  const url = "https://docs.google.com/spreadsheets/d/" +
-              encodeURIComponent(SHEET_ID.trim()) +
-              "/gviz/tq?tqx=out:json&headers=1";
+  let url = "https://docs.google.com/spreadsheets/d/" +
+            encodeURIComponent(SHEET_ID.trim()) +
+            "/gviz/tq?tqx=out:json&headers=1";
+
+  // The sheet grows by a row a day, so downloading all of it gets slower
+  // every day. When only one day is wanted, ask Google for just that row
+  // (column A is the date). If that comes back empty or fails — a differently
+  // laid-out sheet, say — fall back to the whole sheet, exactly as before.
+  if (onlyDay && /^\d{4}-\d{2}-\d{2}$/.test(onlyDay)) {
+    try {
+      const quick = await fetch(url + "&tq=" + encodeURIComponent("select * where A = date '" + onlyDay + "'"));
+      if (quick.ok) {
+        const quickRows = rowsFromGviz(await quick.text());
+        if (quickRows.length > 0) return quickRows;
+      }
+    } catch (err) { /* fall through to the full download */ }
+  }
 
   let response;
   try {
@@ -355,9 +370,27 @@ function normalizeImageUrl(raw, n) {
   return link;
 }
 
+/**
+ * A screen-sized version of a Google Drive picture.
+ * -------------------------------------------------------------------------
+ * Pictures come out of Drive exactly as they were uploaded, which is often a
+ * megabyte of lossless PNG for something shown a few hundred pixels wide —
+ * easily the heaviest thing the game downloads. Google will shrink and
+ * recompress it for us: "=s600-rw" means "longest side 600, as WebP", which
+ * typically turns that megabyte into about 50 KB.
+ * Only Drive links can be resized; anything else is handed back untouched.
+ * The original is still used for the zoom view, where detail matters.
+ */
+function displayImageUrl(url) {
+  return /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+$/.test(url) ? url + "=s600-rw" : url;
+}
+
 /** Adds the picture to a question, if it has one. */
 function withImage(question, image) {
-  if (image) question.image = image;
+  if (image) {
+    question.image = displayImageUrl(image);   // the light one, shown in the game
+    question.imageFull = image;                // the original, for the zoom view
+  }
   return question;
 }
 
@@ -553,7 +586,7 @@ async function loadTodaysQuestions() {
   // 1. Reach the sheet. If that fails, play the sample quiz rather than nothing.
   let rows;
   try {
-    rows = await withTimeout(fetchSheetRows(), 6, "fetching the questions");
+    rows = await withTimeout(fetchSheetRows(todayKey()), 6, "fetching the questions");
   } catch (err) {
     console.warn("SideQues — couldn't read the Google Sheet, using the sample questions.", err);
     state.questions = FALLBACK_QUESTIONS;
@@ -961,9 +994,10 @@ async function waitForImages() {
    ========================================================================= */
 
 const firebase = {
+  app: null,       // the Firebase app, once started
   db: null,        // the database, once connected
   fns: null,       // the Firestore functions we use
-  auth: null,      // the Auth instance, once connected
+  auth: null,      // the Auth instance, once loaded (see ensureAuth)
   authFns: null,   // the Auth functions we use
   ready: false     // true only when Firestore is actually usable
 };
@@ -1036,28 +1070,60 @@ async function connectFirebase() {
   }
 
   try {
-    const [app, store, authLib] = await Promise.all([
+    const [app, store] = await Promise.all([
       import(SDK + "firebase-app.js"),
-      import(SDK + "firebase-firestore.js"),
-      import(SDK + "firebase-auth.js")
+      import(SDK + "firebase-firestore.js")
     ]);
 
-    const appInstance = app.initializeApp(FIREBASE_CONFIG);
-    firebase.db = store.getFirestore(appInstance);
+    firebase.app = app.initializeApp(FIREBASE_CONFIG);
+    firebase.db = store.getFirestore(firebase.app);
     firebase.fns = store;
-    firebase.auth = authLib.getAuth(appInstance);
-    firebase.authFns = authLib;
     firebase.ready = true;
+  } catch (err) {
+    console.warn("SideQues — couldn't reach Firebase, using sample players.", err);
+    return;
+  }
+
+  // Signing in costs a further quarter of a megabyte — the Auth SDK, Google's
+  // own API script and a hidden sign-in frame — and a guest never touches any
+  // of it. So it's only loaded up front on a device that has signed in before
+  // (where someone is probably still signed in, and the page has to know that
+  // to greet them). Everyone else gets it the moment they reach for SIGN IN.
+  if (storageGet(KEY_HAS_ACCOUNT) === "true") {
+    await withTimeout(ensureAuth(), 5, "checking sign-in state")
+      .catch(function () { /* carry on signed out */ });
+  }
+}
+
+/**
+ * Loads the Auth SDK (once) and waits for Firebase's first word on who, if
+ * anyone, is signed in. Safe to call as often as you like: later calls get
+ * the same promise back, and the answer is already in by then.
+ */
+let authLoading = null;
+let authChecked = false;   // has Firebase told us who, if anyone, is signed in?
+function ensureAuth() {
+  if (!firebase.ready) return Promise.resolve();
+  if (authLoading) return authLoading;
+
+  authLoading = (async function () {
+    const authLib = await import(SDK + "firebase-auth.js");
+    firebase.auth = authLib.getAuth(firebase.app);
+    firebase.authFns = authLib;
 
     // Firebase remembers a signed-in player between visits, but checking
     // that is itself async — wait for the first answer so nothing that
-    // runs right after connectFirebase() has to guess. It keeps state
-    // up to date on every later sign-in/out too, not just this once —
-    // including, now, whether this account already has today's score
-    // saved from some other device, via checkRemotePlayStatus().
-    await withTimeout(new Promise(function (resolve) {
+    // runs right after has to guess. It keeps state up to date on every
+    // later sign-in/out too, not just this once — including whether this
+    // account already has today's score saved from some other device,
+    // via checkRemotePlayStatus().
+    await new Promise(function (resolve) {
       authLib.onAuthStateChanged(firebase.auth, async function (user) {
         state.authUser = user ? { uid: user.uid, name: user.displayName || "Player" } : null;
+        authChecked = true;
+        // Remembering this is what lets the next visit know whether it's
+        // worth loading all of the above before anyone asks for it.
+        storageSet(KEY_HAS_ACCOUNT, user ? "true" : "false");
 
         if (user) {
           const profile = await fetchPlayerProfile(user.uid);
@@ -1077,25 +1143,59 @@ async function connectFirebase() {
         refreshPlayedState();
         resolve();
       });
-    }), 5, "checking sign-in state").catch(function () { /* carry on signed out */ });
-  } catch (err) {
-    console.warn("SideQues — couldn't reach Firebase, using sample players.", err);
-  }
+    });
+
+    // A player who came back from the full-page sign-in in signInWithGoogle()
+    // still needs today's guest run attached to their account.
+    try {
+      const redirected = await authLib.getRedirectResult(firebase.auth);
+      if (redirected && redirected.user) await claimGuestScoreIfAny(redirected.user);
+    } catch (err) { /* nothing waiting to be claimed */ }
+  })().catch(function (err) {
+    console.warn("SideQues — couldn't load sign-in.", err);
+    authLoading = null;          // so pressing the button again can retry
+  });
+
+  return authLoading;
 }
 
 /** Google sign-in. A no-op if Firebase never connected. */
 async function signInWithGoogle() {
   if (!firebase.ready) return;
-  const { GoogleAuthProvider, signInWithPopup } = firebase.authFns;
+
+  await ensureAuth();            // usually already done — see prefetchAuth()
+  if (!firebase.authFns) return;
+
+  const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = firebase.authFns;
   try {
     const result = await signInWithPopup(firebase.auth, new GoogleAuthProvider());
     await claimGuestScoreIfAny(result.user);
   } catch (err) {
+    // If the Auth SDK was still arriving when the button was pressed, the
+    // browser can treat the popup as unrequested and block it. Sending the
+    // player to Google in this same tab always works.
+    if (err.code === "auth/popup-blocked") {
+      await signInWithRedirect(firebase.auth, new GoogleAuthProvider());
+      return;
+    }
     // Closing the popup isn't an error worth warning about
     if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request") {
       console.warn("SideQues — sign-in didn't complete.", err);
     }
   }
+}
+
+/**
+ * Starts loading the Auth SDK as soon as someone looks like they're about to
+ * sign in — a finger on the button, or the keyboard landing on it — so that
+ * by the time the press lands it's there and the popup opens straight away.
+ */
+function prefetchAuth(id) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  ["pointerenter", "pointerdown", "focus"].forEach(function (event) {
+    btn.addEventListener(event, function () { ensureAuth(); }, { once: true, passive: true });
+  });
 }
 
 /**
@@ -1674,17 +1774,22 @@ function showQuestionImage(question) {
   const img   = document.getElementById("q-image-img");
   const note  = document.getElementById("q-image-fail");
 
+  const zoom = document.getElementById("q-image-zoom");
   if (!question.image) {
     frame.hidden = true;
+    zoom.hidden = true;
     img.removeAttribute("src");
     return;
   }
 
   img.hidden = false;
   note.hidden = true;
-  img.onload  = function () { img.hidden = false; note.hidden = true; };
-  img.onerror = function () { img.hidden = true;  note.hidden = false; };
+  zoom.hidden = true;
+  img.onload  = function () { img.hidden = false; note.hidden = true; zoom.hidden = false; };
+  img.onerror = function () { img.hidden = true;  note.hidden = false; zoom.hidden = true; };
   frame.hidden = false;
+  // The zoom view shows the picture as it was uploaded, not the light copy
+  img.dataset.full = question.imageFull || question.image;
   img.src = question.image;
 }
 
@@ -2369,6 +2474,46 @@ async function shareResult(btn) {
 
 
 /* =========================================================================
+   PICTURE ZOOM
+   A small magnifier on every question picture opens it large over a
+   darkened page. The quiz clock keeps running, so it isn't free time.
+   ========================================================================= */
+let lightboxOpener = null;
+
+function openLightbox(src, alt, opener) {
+  const box = document.getElementById("lightbox");
+  if (!box || !src) return;
+  document.getElementById("lightbox-img").src = src;
+  document.getElementById("lightbox-img").alt = alt || "";
+  lightboxOpener = opener || null;
+  box.hidden = false;
+  document.getElementById("lightbox-close").focus();
+}
+
+function closeLightbox() {
+  const box = document.getElementById("lightbox");
+  if (!box || box.hidden) return;
+  box.hidden = true;
+  document.getElementById("lightbox-img").removeAttribute("src");
+  if (lightboxOpener) lightboxOpener.focus();
+  lightboxOpener = null;
+}
+
+/** A zoom button for a picture; the picture's current src is read on click. */
+function makeZoomButton(img) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "zoom-btn";
+  btn.setAttribute("aria-label", "Enlarge picture");
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6M10 7v6M7 10h6"/></svg>';
+  btn.addEventListener("click", function () {
+    playClickSound();
+    openLightbox(img.dataset.full || img.currentSrc || img.src, img.alt, btn);
+  });
+  return btn;
+}
+
+/* =========================================================================
    ANSWER REVIEW
    A collapsed, read-only list of today's questions and their answer key,
    shown under the results (and on the "already played" screen). It reads
@@ -2464,9 +2609,13 @@ function renderReview(slot, idPrefix) {
       img.alt = "Picture for question " + (i + 1);
       img.loading = "lazy";
       img.decoding = "async";
-      img.onerror = function () { img.remove(); };
+      const figure = document.createElement("div");
+      figure.className = "review__figure";
+      img.onerror = function () { figure.remove(); };
+      img.dataset.full = q.imageFull || q.image;
       img.src = q.image;
-      inner.appendChild(img);
+      figure.append(img, makeZoomButton(img));
+      inner.appendChild(figure);
     }
 
     const ansLabel = document.createElement("p");
@@ -2922,13 +3071,19 @@ function showSignedInState() {
   const note      = document.getElementById("guest-note");
   if (!signInBtn) return;     // not on the player page
 
-  signInBtn.hidden = signedIn;
+  // A device that was signed in last time almost certainly still is, but
+  // Firebase takes a moment to confirm it. Rather than flash SIGN IN and
+  // the guest warning at someone who is already signed in, both stay out
+  // of the way for that moment.
+  const pending = !authChecked && storageGet(KEY_HAS_ACCOUNT) === "true";
+
+  signInBtn.hidden = signedIn || pending;
   who.hidden       = !signedIn;
   statsBtn.hidden  = !signedIn;
-  note.hidden      = signedIn;
+  note.hidden      = signedIn || pending;
 
   // Playing is only the primary action once there's an account behind it
-  startBtn.classList.toggle("btn--pink", !signedIn);
+  startBtn.classList.toggle("btn--pink", !signedIn && !pending);
 
   // Same STATS button on the "already played" block, since a signed-in
   // player can still want to check it after they've finished for the day.
@@ -3139,6 +3294,18 @@ async function init() {
   document.getElementById("btn-leaderboard").addEventListener("click", openLeaderboard);
   document.getElementById("btn-results-leaderboard").addEventListener("click", openLeaderboard);
   window.addEventListener("resize", updateResultsFold);
+  document.getElementById("q-image-zoom").addEventListener("click", function (event) {
+    const img = document.getElementById("q-image-img");
+    playClickSound();
+    openLightbox(img.dataset.full || img.currentSrc || img.src, img.alt, event.currentTarget);
+  });
+  document.getElementById("lightbox-close").addEventListener("click", closeLightbox);
+  document.getElementById("lightbox").addEventListener("click", function (event) {
+    if (event.target === event.currentTarget) closeLightbox();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") closeLightbox();
+  });
   ["btn-results-share", "btn-played-share"].forEach(function (id) {
     const btn = document.getElementById(id);
     btn.addEventListener("click", function () {
@@ -3213,19 +3380,35 @@ async function init() {
     if (event.key === "Enter") submitNameModal();
   });
 
-  // The "LOADING…" screen is showing. Fetch today's questions and connect
-  // to Firebase at the same time, then pick the real opening screen.
-  // Waiting for both means the front page never flashes sample players
-  // before the real leaderboard arrives.
-  await Promise.all([
-    loadTodaysQuestions(),
-    withTimeout(connectFirebase(), 8, "connecting to Firebase").catch(function (err) {
-      console.warn("SideQues — " + err.message + ", carrying on without it.");
-    })
-  ]);
+  // Signing in loads a good deal of code, so it waits until someone reaches
+  // for one of these buttons rather than landing on every guest.
+  ["btn-signin", "btn-results-signin", "btn-played-signin"].forEach(prefetchAuth);
 
-  startImagePreload();     // pictures download while the player types their name
+  // The "LOADING…" screen is showing. Firebase starts connecting now but is
+  // deliberately NOT waited for: on a phone it can take five seconds, and the
+  // front page needs none of it to be useful. Only today's questions decide
+  // which opening screen to show, and that's a single row from the sheet.
+  // The player count, the top 3 and the signed-in greeting fill themselves
+  // in the moment the database answers — see below, and onAuthStateChanged.
+  const firebaseConnected = withTimeout(connectFirebase(), 8, "connecting to Firebase")
+    .catch(function (err) {
+      console.warn("SideQues — " + err.message + ", carrying on without it.");
+    });
+
+  await loadTodaysQuestions();
+
+  // The pictures are the heaviest thing the game downloads, so they're only
+  // fetched for someone who is actually going to be shown them.
+  if (state.quizMode === "preview" || !hasPlayedToday()) {
+    startImagePreload();   // pictures download while the player reads the screen
+  }
   showOpeningScreen();
+
+  firebaseConnected.then(function () {
+    refreshLiveNumbers();  // swaps the placeholders for the real numbers
+    showSignedInState();
+    refreshPlayedState();
+  });
 
   // First time this device has ever loaded the game: show how-to-play
   // before anything else, same as a first-run tutorial.
@@ -3239,9 +3422,21 @@ async function init() {
  * front page and the top-3 box from that same list.
  */
 async function refreshLiveNumbers() {
+  const countEl = document.getElementById("player-count");
+
+  // Called once before Firebase has answered (so the opening screen can go
+  // up straight away) and again as soon as it has. On that first pass there
+  // are no real scores to show yet — and showing the sample ones would mean
+  // flashing made-up names at everybody — so it waits, quietly.
+  if (isFirebaseConfigured() && !firebase.ready) {
+    if (countEl) countEl.textContent = "…";
+    const list = document.getElementById("top3-list");
+    if (list) list.innerHTML = '<li class="top3__empty">LOADING TODAY\'S SCORES…</li>';
+    return;
+  }
+
   const rows = await loadTodayRows();
 
-  const countEl = document.getElementById("player-count");
   if (countEl) countEl.textContent = rows.length;
 
   renderTopThree(rows);
