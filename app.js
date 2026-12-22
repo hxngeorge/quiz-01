@@ -1281,7 +1281,8 @@ function unclaimedLocalEntry() {
     uid: null,
     points: saved.points,
     time_seconds: saved.time_seconds,
-    time_display: saved.time_display
+    time_display: saved.time_display,
+    outcomes: Array.isArray(saved.outcomes) ? saved.outcomes : null
   };
 }
 
@@ -1471,8 +1472,21 @@ async function saveScoreToFirebase(entry) {
 
   const ip = await lookUpIp();
   if (ip) record.ip = ip;
+  if (Array.isArray(entry.outcomes) && entry.outcomes.length) record.outcomes = entry.outcomes;
 
-  await setDoc(doc(firebase.db, "daily", todayKey(), "scores", uid), record);
+  const ref = doc(firebase.db, "daily", todayKey(), "scores", uid);
+  try {
+    await setDoc(ref, record);
+  } catch (err) {
+    // The per-question results are a nice-to-have. If the security rules
+    // haven't been told to expect that field they'll refuse the whole write,
+    // and a lost score matters far more than a lost statistic — so try again
+    // without it rather than let the run go unsaved.
+    if (!record.outcomes) throw err;
+    console.warn("SideQues — saving without the per-question results.", err);
+    delete record.outcomes;
+    await setDoc(ref, record);
+  }
   await updateAllTimeTotals(uid, entry);
 }
 
@@ -2376,7 +2390,11 @@ async function showResults() {
     uid: state.authUser ? state.authUser.uid : null,
     points: state.points,
     time_seconds: state.elapsed,
-    time_display: timeDisplay
+    time_display: timeDisplay,
+    // Which questions went right, part-right or wrong. Saved with the score
+    // so the admin page can show which question a day's players struggled
+    // with — until now this only ever lived on the player's own device.
+    outcomes: state.outcomes.slice()
   };
 
   // A draft preview is a rehearsal: nothing is saved and the admin can
