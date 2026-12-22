@@ -1,5 +1,5 @@
 /* =========================================================================
-   QUIZ://01 — YOUR SETTINGS
+   SideQues — YOUR SETTINGS
    -------------------------------------------------------------------------
    This is the ONLY file you need to edit. Replace the placeholder values
    below with your own. Full instructions are in README.md.
@@ -23,7 +23,7 @@
    ------------------------------------------------------------------------- */
 const FIREBASE_CONFIG = {
   apiKey:            "AIzaSyCrFl1Xz7Rc0NsomltPhhYHwmhhQFMC9DY",
-  authDomain:        "quiz-01-ad4a7.firebaseapp.com",
+  authDomain:        "sideques.vercel.app",
   projectId:         "quiz-01-ad4a7",
   storageBucket:     "quiz-01-ad4a7.firebasestorage.app",
   messagingSenderId: "1022716256389",
