@@ -2363,6 +2363,13 @@ function advance() {
 async function showResults() {
   const timeDisplay = formatDuration(state.elapsed);
 
+  // The name is worked out again here, not reused from when START was
+  // pressed. Sign-in now finishes in the background rather than holding the
+  // opening screen up, so a player can begin a run a moment before their
+  // account is recognised — and the run must still save under their real
+  // name, never the placeholder a guest would have had.
+  if (state.authUser) state.playerName = state.authUser.name;
+
   // The player's own line on today's leaderboard
   state.myEntry = {
     name: state.playerName,
