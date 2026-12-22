@@ -8,7 +8,7 @@
      • 8-bit sound effects (no audio files — the browser makes the sounds)
      • replay blocking: one play per browser per day
      • moving between screens with a quick flash
-     • the three questions, the clock, scoring and answer checking
+     • the five questions, the clock, scoring and answer checking
      • results with today's rank, and the leaderboard (sample data for now)
 
      • Firebase: real scores, live leaderboard and player count
@@ -48,7 +48,7 @@ const state = {
   playerName: "",      // what the player typed
   soundOn: true,       // set properly by loadSoundPreference()
 
-  questions: [],       // today's three questions
+  questions: [],       // today's five questions
   current: 0,          // which one we're on (0, 1, 2)
   points: 0,           // points so far
   startedAt: 0,        // when question 1 appeared (milliseconds)
@@ -111,6 +111,19 @@ const FALLBACK_QUESTIONS = [
     type: "text",
     answers: ["6", "six"],
     points: 20
+  },
+  {
+    text: "Which is the largest ocean on Earth?",
+    type: "mcq",
+    options: ["Atlantic", "Indian", "Pacific", "Arctic"],
+    correct: 2,
+    points: 15
+  },
+  {
+    text: "How many legs does a spider have?",
+    type: "text",
+    answers: ["8", "eight"],
+    points: 10
   }
 ];
 
@@ -169,7 +182,7 @@ function maxPossiblePoints() {
 /* =========================================================================
    GOOGLE SHEETS — TODAY'S QUESTIONS
    -------------------------------------------------------------------------
-   The admin writes each day's three questions in a Google Sheet (one row
+   The admin writes each day's five questions in a Google Sheet (one row
    per day). This section downloads that sheet, finds today's row and turns
    it into the same question format as FALLBACK_QUESTIONS above.
 
@@ -502,7 +515,7 @@ function countWords(count, noun) {
 }
 
 /**
- * Builds question number n (1, 2 or 3) from a sheet row, in the same shape
+ * Builds question number n (1 to 5) from a sheet row, in the same shape
  * as FALLBACK_QUESTIONS. Throws a plain-English error if it's filled in wrong.
  */
 function buildQuestion(row, n) {
@@ -568,9 +581,28 @@ function buildQuestion(row, n) {
     media);
 }
 
-/** All three questions from one row. */
+/**
+ * From this date on, every day has FIVE questions. Days before it (already
+ * played, on the Sheet as three) stay valid with three, so history and the
+ * admin preview keep working. A row from this date on that is missing a
+ * question is "filled in wrong" — players get no quiz, never a short one.
+ */
+const FIVE_QUESTIONS_FROM = "2026-12-23";
+const QUESTIONS_PER_DAY = 5;
+const LEGACY_QUESTIONS_PER_DAY = 3;
+
+/** How many questions this row must have. */
+function questionsExpected(row) {
+  if (normalizeSheetDate(row.date) >= FIVE_QUESTIONS_FROM) return QUESTIONS_PER_DAY;
+  // An older day only plays five if its fourth or fifth question is filled in.
+  return (cellText(row.q4_text) || cellText(row.q5_text)) ? QUESTIONS_PER_DAY : LEGACY_QUESTIONS_PER_DAY;
+}
+
+/** All of a row's questions — five from the cut-over date, three before it. */
 function buildQuestionsFromRow(row) {
-  return [1, 2, 3].map(function (n) { return buildQuestion(row, n); });
+  const list = [];
+  for (let n = 1; n <= questionsExpected(row); n++) list.push(buildQuestion(row, n));
+  return list;
 }
 
 /**
@@ -3375,13 +3407,13 @@ function streakMessage(streak) {
    carries `max` (the points on offer) and `outcomes` (right / partial /
    wrong per question). Days saved before that have neither, so their
    maximum is looked up from the Google Sheet and, for the question-by-
-   question record, a perfect day counts as three right answers while any
+   question record, a perfect day on an old three-question day counts as three right answers while any
    other old day is treated as unknown — which ends a run rather than
    inventing one. Those two figures are therefore a floor for past days and
    become exact for everything played from here on.
    ------------------------------------------------------------------------- */
 
-const QUESTIONS_PER_QUIZ = 3;
+const QUESTIONS_PER_QUIZ = QUESTIONS_PER_DAY;   // columns to read per Sheet row
 let sheetMaxima = null;   // date → points on offer, once the Sheet has been read
 
 /** Points on offer in one Sheet row: every qN_points, parts joined with +. */
@@ -3465,7 +3497,7 @@ function computePlayerStats(data, maxima) {
     if (Array.isArray(day.outcomes) && day.outcomes.length) {
       marks = day.outcomes;
     } else if (max > 0 && (day.points || 0) >= max) {
-      marks = new Array(QUESTIONS_PER_QUIZ).fill("right");
+      marks = new Array(LEGACY_QUESTIONS_PER_DAY).fill("right");   // days saved without marks were all three-question days
     }
     if (!marks) { run = 0; return; }
     marks.forEach(function (mark) {
@@ -3515,7 +3547,7 @@ async function openStats() {
   // Blank the figures so a previous visit's numbers never flash up while
   // the new ones load.
   ["stats-total", "stats-rank", "stats-perfect", "stats-streak", "stats-accuracy",
-   "stats-longest", "stats-bestweek", "stats-bestrun"].forEach(function (id) { setStat(id, "…"); });
+   "stats-longest", "stats-bestweek"].forEach(function (id) { setStat(id, "…"); });
   setStat("stats-perfect-of", "");
 
   let data = null, ranked = [], maxima = {};
@@ -3560,7 +3592,6 @@ async function openStats() {
   setStat("stats-accuracy", stats.accuracy === null ? dash : stats.accuracy + "%");
   setStat("stats-longest", (data.longest_streak || 0) + " DAYS");
   setStat("stats-bestweek", stats.bestWeek === null ? dash : stats.bestWeek + " PTS");
-  setStat("stats-bestrun", stats.bestRun === null ? dash : stats.bestRun);
 
   const week = weeklyFromHistory(data.history);
   setStat("stats-week-points", week.points);
