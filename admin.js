@@ -152,13 +152,13 @@ function showPanel() {
    -------------------------------------------------------------------------
    The Sheet itself is the full calendar; this panel only needs to answer
    two questions at a glance: is today's quiz live and readable, and is
-   tomorrow's row ready? Today's three questions can be opened one at a
+   tomorrow's row ready? Today's questions can be opened one at a
    time in a preview that looks like the game, so a mistake is caught
    before anyone plays it.
    ========================================================================= */
 
 let sheetRows = [];          // yesterday / today / tomorrow, parsed
-let todaysQuestions = null;  // the three questions players see today, if any
+let todaysQuestions = null;  // the questions players see today, if any
 let allSheetDays = [];       // every dated row in the Sheet: {date, status, ok}
 let maxPointsByDate = {};    // every dated row in the Sheet → points on offer
 
@@ -188,7 +188,7 @@ async function refreshSheetSection() {
  */
 function rowMaxPoints(row) {
   let total = 0;
-  for (let n = 1; n <= 3; n++) {
+  for (let n = 1; n <= QUESTIONS_PER_DAY; n++) {
     const cell = cellText(row["q" + n + "_points"]);
     if (!cell) continue;
     cell.split("+").forEach(function (part) {
@@ -301,7 +301,7 @@ function questionsForSelectedDay() {
   return row && row.ok ? row.questions : null;
 }
 
-/** Three buttons — the questions themselves stay behind a click. */
+/** One button per question — the questions themselves stay behind a click. */
 function renderTodaysQuestionList() {
   const list = document.getElementById("today-questions");
   const label = document.getElementById("questions-label");
@@ -724,7 +724,7 @@ function renderBoard() {
   }
 }
 
-/** A run's three questions at a glance, in the same marks the share card uses. */
+/** A run's questions at a glance, in the same marks the share card uses. */
 function outcomeDots(outcomes) {
   if (!Array.isArray(outcomes) || outcomes.length === 0) return '<span class="muted">—</span>';
   const mark = { right: "&#9733;", partial: "&#9678;", wrong: "&#9679;" };
@@ -792,11 +792,11 @@ function exportTodaysResults() {
   let header, lines, filename;
 
   if (boardMode === "today") {
-    header = "rank,name,points,time_seconds,time,q1,q2,q3\n";
+    header = "rank,name,points,time_seconds,time,q1,q2,q3,q4,q5\n";
     lines = dayRows.map(function (row, i) {
       const o = Array.isArray(row.outcomes) ? row.outcomes : [];
       return [i + 1, csvField(row.name), row.points, row.time_seconds || "",
-              csvField(row.time_display || ""), o[0] || "", o[1] || "", o[2] || ""].join(",");
+              csvField(row.time_display || ""), o[0] || "", o[1] || "", o[2] || "", o[3] || "", o[4] || ""].join(",");
     });
     filename = "sideques_" + selectedDay + ".csv";
   } else {
