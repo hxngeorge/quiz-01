@@ -1229,7 +1229,7 @@ function renderKpis() {
   }
 
   /* 3 — daily active users, against the seven days before --------------- */
-  // Everyone who opened a quiz that day, finished or not. The comparison
+  // Everyone who played that day, finished or not. The comparison underneath
   // stays on signed-in finishers, the one figure recorded far enough back
   // to compare against.
   const past = Object.keys(map).sort().filter(function (d) { return d < day; }).slice(-7);
@@ -1241,12 +1241,21 @@ function renderKpis() {
     const arrow = diff >= 0 ? '<span class="up">&#9650; ' : '<span class="down">&#9660; ';
     dauFoot = arrow + Math.abs(pct) + "%</span> signed in, vs 7-day avg of " + average.toFixed(1);
   }
-  // Before tracking existed there are no start records, so fall back to
-  // finishers rather than showing a confident zero.
-  const activeUsers = started > 0 ? started : finished.length;
+  // Everyone who played, split into signed in and guest, so the two parts
+  // always add up to the total. Run records cover anyone who started,
+  // including people who quit; a signed-in player's score document covers
+  // anyone who finished. A player can be in both, so the signed-in figure
+  // is whichever is larger rather than the sum \u2014 which is exact whenever
+  // tracking was live, and still right for a day played before it was.
+  const signedInPlayers = Math.max(
+    dayRuns.filter(function (r) { return r.signed_in; }).length,
+    signedInDone
+  );
+  const guestPlayers = dayRuns.filter(function (r) { return !r.signed_in; }).length;
+  const activeUsers = signedInPlayers + guestPlayers;
   setKpi("dau", String(activeUsers) +
-    ' <span class="kpi__split">(' + signedInDone + " signed in + " +
-    guestsDone + " guest" + (guestsDone === 1 ? "" : "s") + " finished)</span>", dauFoot);
+    ' <span class="kpi__split">(' + signedInPlayers + " signed in + " +
+    guestPlayers + " guest" + (guestPlayers === 1 ? "" : "s") + ")</span>", dauFoot);
   setKpiLabel("dau", "ACTIVE USERS " + shortDay);
 
   /* 4 — quizzes completed vs questions answered ------------------------- */
