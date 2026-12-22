@@ -71,7 +71,7 @@
 
     body {
       margin: 0;
-      padding: 24px 16px 60px;
+      padding: 28px clamp(20px, 3.5vw, 56px) 60px;
       background: var(--bg);
       color: var(--ink);
       font-family: "Geist Pixel", ui-monospace, Menlo, monospace;
@@ -380,11 +380,45 @@
     .confirm-box .row { justify-content: flex-end; }
 
     /* ---------- KPI row ---------- */
+    /* ---------- tabs ---------- */
+    .tabs {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      margin: 4px 0 22px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 0;
+    }
+    .tab {
+      font-family: "Press Start 2P", monospace;
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      color: var(--dim);
+      background: none;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      padding: 10px 20px 12px;
+      cursor: pointer;
+      transition: color 140ms, border-color 140ms;
+    }
+    .tab:hover { color: var(--ink); }
+    .tab.is-on {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
     .kpi-row {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 14px;
       margin-bottom: 18px;
+    }
+    /* Five headline numbers need their own rhythm, and wrap to three
+       before they get too narrow to read. */
+    .kpi-row--5 { grid-template-columns: repeat(5, 1fr); }
+    @media (max-width: 1500px) {
+      .kpi-row--5 { grid-template-columns: repeat(3, 1fr); }
     }
     .kpi {
       background: var(--surface);
@@ -394,6 +428,53 @@
       box-shadow: var(--shadow);
       min-width: 0;
     }
+    /* The one control that says which day the day-scoped panels are about. */
+    .day-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin: 0 0 20px;
+    }
+    .day-bar__label {
+      font-family: "Press Start 2P", monospace;
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      color: var(--dim);
+    }
+
+    /* A plain select, restyled rather than rebuilt — it keeps the keyboard
+       and screen-reader behaviour a custom menu would have to re-earn. */
+    .day-bar__note { margin: 0; font-size: 15px; color: var(--dim); }
+    .day-select__wrap { position: relative; display: inline-flex; }
+    .day-select {
+      appearance: none;
+      -webkit-appearance: none;
+      font-family: "Geist Pixel", ui-monospace, Menlo, monospace;
+      font-size: 17px;
+      color: var(--ink);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 34px 7px 13px;
+      cursor: pointer;
+      transition: border-color 140ms, color 140ms;
+    }
+    .day-select:hover { border-color: var(--accent); }
+    .day-select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .day-select__arrow {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      pointer-events: none;
+      color: var(--dim);
+      font-size: 13px;
+    }
+
     .kpi__label {
       font-family: "Press Start 2P", monospace;
       font-size: 8px;
@@ -411,6 +492,14 @@
       word-break: break-word;
     }
     .kpi__value .unit { font-size: 12px; color: var(--dim); }
+    /* The signed-in / guest split, kept quiet beside the headline number. */
+    .kpi__split {
+      font-family: inherit;
+      font-size: 11px;
+      color: var(--dim);
+      white-space: nowrap;
+      margin-left: 2px;
+    }
     .kpi__foot { margin: 9px 0 0; font-size: 16px; color: var(--dim); }
     .kpi__foot .up   { color: var(--ok-ink); }
     .kpi__foot .down { color: var(--bad-ink); }
@@ -421,6 +510,9 @@
       grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
       gap: 16px;
     }
+    /* Bar charts are drawn at a fixed 320-unit width; stretching them across
+       a wide card blows the labels up, so they stop at their natural size. */
+    .chart-card svg { max-width: 420px; width: 100%; }
     .chart-card {
       border: 1px solid var(--line-soft);
       border-radius: 10px;
@@ -468,7 +560,7 @@
     .cols > .card { margin-bottom: 0; }
     @media (max-width: 1080px) {
       .cols { grid-template-columns: 1fr; }
-      .kpi-row { grid-template-columns: repeat(2, 1fr); }
+      .kpi-row, .kpi-row--5 { grid-template-columns: repeat(2, 1fr); }
     }
 
     /* ---------- filter chips ---------- */
@@ -638,9 +730,10 @@
     }
 
     @media (max-width: 560px) {
-      body { padding: 18px 12px 44px; }
-      .kpi-row { grid-template-columns: 1fr; }
+      body { padding: 18px 16px 44px; }
+      .kpi-row, .kpi-row--5 { grid-template-columns: 1fr; }
       .kpi__value { font-size: 18px; }
+      .tab { font-size: 9px; padding: 9px 12px 11px; }
       .card { padding: 16px 15px; }
       .masthead { gap: 12px; }
       .q-detail img { max-width: 100%; }
@@ -688,31 +781,56 @@
       </div>
     </div>
 
-    <!-- ---------- 1. THE FOUR NUMBERS ---------- -->
-    <div class="kpi-row" id="kpi-row">
+    <!-- ---------- 0. TABS + WHICH DAY ---------- -->
+    <nav class="tabs" role="tablist" aria-label="Admin sections">
+      <button class="tab is-on" id="tab-analytics" role="tab"
+              aria-selected="true" aria-controls="view-analytics">ANALYTICS</button>
+      <button class="tab" id="tab-leaderboard" role="tab"
+              aria-selected="false" aria-controls="view-leaderboard">LEADERBOARD</button>
+    </nav>
+
+    <div class="day-bar">
+      <label class="day-bar__label" for="day-select">SHOWING</label>
+      <div class="day-select__wrap">
+        <select class="day-select" id="day-select"></select>
+        <span class="day-select__arrow" aria-hidden="true">&#9662;</span>
+      </div>
+      <p class="day-bar__note" id="day-note">Day-by-day figures below follow this.</p>
+    </div>
+
+    <!-- ===================== ANALYTICS TAB ===================== -->
+    <div id="view-analytics" role="tabpanel" aria-labelledby="tab-analytics">
+
+    <!-- ---------- 1. THE HEADLINE NUMBERS ---------- -->
+    <div class="kpi-row kpi-row--5" id="kpi-row">
       <div class="kpi">
         <p class="kpi__label">TOTAL PLAYERS EVER</p>
-        <p class="kpi__value" id="kpi-total">—</p>
+        <p class="kpi__value" id="kpi-total">&mdash;</p>
         <p class="kpi__foot" id="kpi-total-foot">&nbsp;</p>
       </div>
       <div class="kpi">
-        <p class="kpi__label">PLAYERS TODAY</p>
-        <p class="kpi__value" id="kpi-today">—</p>
-        <p class="kpi__foot" id="kpi-today-foot">&nbsp;</p>
+        <p class="kpi__label">QUIZZES PUBLISHED</p>
+        <p class="kpi__value" id="kpi-published">&mdash;</p>
+        <p class="kpi__foot" id="kpi-published-foot">&nbsp;</p>
       </div>
       <div class="kpi">
-        <p class="kpi__label">AVG SCORE TODAY</p>
-        <p class="kpi__value" id="kpi-score">—</p>
+        <p class="kpi__label" id="kpi-dau-label">DAILY ACTIVE USERS</p>
+        <p class="kpi__value" id="kpi-dau">&mdash;</p>
+        <p class="kpi__foot" id="kpi-dau-foot">&nbsp;</p>
+      </div>
+      <div class="kpi">
+        <p class="kpi__label" id="kpi-done-label">COMPLETED TODAY</p>
+        <p class="kpi__value" id="kpi-done">&mdash;</p>
+        <p class="kpi__foot" id="kpi-done-foot">&nbsp;</p>
+      </div>
+      <div class="kpi">
+        <p class="kpi__label">AVG DAILY SCORE</p>
+        <p class="kpi__value" id="kpi-score">&mdash;</p>
         <p class="kpi__foot" id="kpi-score-foot">&nbsp;</p>
-      </div>
-      <div class="kpi">
-        <p class="kpi__label">MEDIAN FINISH TIME</p>
-        <p class="kpi__value" id="kpi-time">—</p>
-        <p class="kpi__foot" id="kpi-time-foot">&nbsp;</p>
       </div>
     </div>
 
-    <!-- ---------- 2. ANALYTICS ---------- -->
+    <!-- ---------- 2. THE FUNNEL ---------- -->
     <section class="card">
       <div class="card-head">
         <h2 class="section-title pixel">ANALYTICS</h2>
@@ -727,24 +845,53 @@
 
       <div class="charts-grid" id="charts-grid">
         <div class="chart-card">
+          <p class="chart-title">STARTED VS COMPLETED</p>
+          <p class="chart-sub">Each day&rsquo;s runs, and the share that reached the results screen.</p>
+          <div id="chart-funnel"><p class="chart-empty">Loading&hellip;</p></div>
+        </div>
+
+        <div class="chart-card">
+          <p class="chart-title" id="dropoff-title">WHERE PEOPLE STOP</p>
+          <p class="chart-sub" id="dropoff-sub">Runs that were abandoned, and the question they got to.</p>
+          <div id="chart-dropoff"><p class="chart-empty">Loading&hellip;</p></div>
+        </div>
+
+        <div class="chart-card">
+          <p class="chart-title" id="bands-title">SCORE BANDS</p>
+          <p class="chart-sub" id="bands-sub">How finished runs split across the points on offer.</p>
+          <div id="chart-bands"><p class="chart-empty">Loading&hellip;</p></div>
+        </div>
+
+        <div class="chart-card">
+          <p class="chart-title">AVERAGE TIME TO FINISH</p>
+          <p class="chart-sub">Median minutes per completed run, day by day.</p>
+          <div id="chart-time"><p class="chart-empty">Loading&hellip;</p></div>
+        </div>
+
+        <div class="chart-card">
           <p class="chart-title">PLAYERS PER DAY</p>
           <p class="chart-sub">How many people finished the quiz each day.</p>
-          <div id="chart-players"><p class="chart-empty">Loading…</p></div>
+          <div id="chart-players"><p class="chart-empty">Loading&hellip;</p></div>
         </div>
 
         <div class="chart-card">
           <p class="chart-title">DIFFICULTY TREND</p>
           <p class="chart-sub">Average score as a share of the points on offer that day. Low means a hard day.</p>
-          <div id="chart-difficulty"><p class="chart-empty">Loading…</p></div>
+          <div id="chart-difficulty"><p class="chart-empty">Loading&hellip;</p></div>
         </div>
 
         <div class="chart-card">
-          <p class="chart-title">TODAY&rsquo;S SCORE SPREAD</p>
-          <p class="chart-sub">How today&rsquo;s players did overall, then question by question.</p>
-          <div id="chart-spread"><p class="chart-empty">Loading…</p></div>
+          <p class="chart-title" id="spread-title">TODAY&rsquo;S SCORE SPREAD</p>
+          <p class="chart-sub" id="spread-sub">How today&rsquo;s players did overall, then question by question. Guests included.</p>
+          <div id="chart-spread"><p class="chart-empty">Loading&hellip;</p></div>
         </div>
       </div>
     </section>
+
+    </div><!-- /view-analytics -->
+
+    <!-- ===================== LEADERBOARD TAB ===================== -->
+    <div id="view-leaderboard" role="tabpanel" aria-labelledby="tab-leaderboard" hidden>
 
     <!-- ---------- 3. LEADERBOARD (2/3) + TODAY'S SHEET (1/3) ---------- -->
     <div class="cols">
@@ -799,7 +946,7 @@
 
           <div id="sheet-status"></div>
 
-          <p class="preview-label" style="margin-top:4px">&#9622; LIVE TODAY &mdash; TAP TO PREVIEW</p>
+          <p class="preview-label" id="questions-label" style="margin-top:4px">&#9622; LIVE TODAY &mdash; TAP TO PREVIEW</p>
           <div class="q-list" id="today-questions"></div>
           <p class="muted" id="tomorrow-note" style="margin-top:14px; font-size:15px"></p>
         </div>
@@ -839,6 +986,8 @@
         </p>
       </div>
     </section>
+
+    </div><!-- /view-leaderboard -->
   </div>
 
   <!-- Shared confirmation overlay for destructive actions. Its text is
@@ -864,7 +1013,7 @@
   </div>
 
   <script src="firebase-config.js"></script>
-  <script src="app.js?v=20261222d"></script>
-  <script src="admin.js?v=20261222d"></script>
+  <script src="app.js?v=20261222f"></script>
+  <script src="admin.js?v=20261222f"></script>
 </body>
 </html>
