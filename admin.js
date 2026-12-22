@@ -147,16 +147,18 @@ function showPanel() {
 
 
 /* =========================================================================
-   SECTION 1 — GOOGLE SHEET
+   SECTION 1 — THE GOOGLE SHEET
+   -------------------------------------------------------------------------
+   The Sheet itself is the full calendar; this panel only needs to answer
+   two questions at a glance: is today's quiz live and readable, and is
+   tomorrow's row ready? Today's three questions can be opened one at a
+   time in a preview that looks like the game, so a mistake is caught
+   before anyone plays it.
    ========================================================================= */
 
-// Only yesterday/today/tomorrow's rows, not the whole Sheet — that's what
-// this panel is actually checking at a glance; the Sheet itself is the full
-// record. Remembers the questions built from whichever row is selected, so
-// the detail view and the "is today's quiz live?" banner both read from one
-// place instead of re-parsing.
-let sheetRows = [];        // [{ date, status, isToday, relativeLabel, ok, questions|error }]
-let selectedRowIndex = -1;
+let sheetRows = [];          // yesterday / today / tomorrow, parsed
+let todaysQuestions = null;  // the three questions players see today, if any
+let maxPointsByDate = {};    // every dated row in the Sheet → points on offer
 
 async function refreshSheetSection() {
   const unconfigured = document.getElementById("sheet-unconfigured");
@@ -171,60 +173,73 @@ async function refreshSheetSection() {
 
   unconfigured.hidden = true;
   configured.hidden = false;
-  document.getElementById("sheet-id-display").value = SHEET_ID;
   document.getElementById("sheet-open-link").href =
     "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(SHEET_ID) + "/edit";
 
   await fetchAndRenderSheet();
 }
 
+/**
+ * The points on offer in one Sheet row, e.g. "10" + "5+5" + "10" = 30.
+ * Deliberately forgiving: a row that can't be read just doesn't count
+ * towards the difficulty chart rather than breaking the page.
+ */
+function rowMaxPoints(row) {
+  let total = 0;
+  for (let n = 1; n <= 3; n++) {
+    const cell = cellText(row["q" + n + "_points"]);
+    if (!cell) continue;
+    cell.split("+").forEach(function (part) {
+      const value = Number(part.trim());
+      if (!isNaN(value)) total += value;
+    });
+  }
+  return total;
+}
+
 async function fetchAndRenderSheet() {
   const statusEl = document.getElementById("sheet-status");
-  const rowsWrap = document.getElementById("sheet-rows-wrap");
   const btn = document.getElementById("btn-refetch");
 
   btn.disabled = true;
   statusEl.innerHTML = '<p class="muted">Fetching…</p>';
-  rowsWrap.hidden = true;
 
   let rawRows;
   try {
     rawRows = await fetchSheetRows();
   } catch (err) {
-    // fetchSheetRows() already gives a precise reason for the common
-    // causes (opened as a file, offline/blocked, Sheet not shared) — only
-    // add the generic "check sharing" reminder for anything else.
     const diagnosed = location.protocol === "file:";
     statusEl.innerHTML = banner("bad",
-      "Couldn't read the Sheet: " + escapeHtml(err.message) +
+      "Couldn't read the Sheet: " + err.message +
       (diagnosed ? "" : ". If that doesn't explain it, double-check it's shared as " +
-        "“Anyone with the link” (Viewer)."));
+        "\u201CAnyone with the link\u201D (Viewer)."));
     btn.disabled = false;
     return;
   }
 
+  // Every dated row feeds the difficulty chart, which needs to know how many
+  // points were on offer on each past day — not just the three shown here.
+  maxPointsByDate = {};
+  rawRows.forEach(function (row) {
+    if (cellText(row.date) === "") return;
+    const points = rowMaxPoints(row);
+    if (points > 0) maxPointsByDate[normalizeSheetDate(row.date)] = points;
+  });
+
   const today = todayKey();
-  // The full Sheet is the real record — this panel only ever needs to show
-  // enough to catch a mistake before players see it: yesterday (in case
-  // something's still wrong from last night), today, and tomorrow (so it's
-  // ready ahead of time). Everything else stays in the Sheet itself.
   const yesterday = dateKeyOffset(-1);
   const tomorrow = dateKeyOffset(1);
   const relativeLabel = { [yesterday]: "YESTERDAY", [today]: "TODAY", [tomorrow]: "TOMORROW" };
 
   sheetRows = rawRows
-    .filter(function (row) { return cellText(row.date) !== ""; })   // skip blank template rows
+    .filter(function (row) { return cellText(row.date) !== ""; })
     .map(function (row) {
       const date = normalizeSheetDate(row.date);
-      const status = cellText(row.status).toLowerCase();
       const entry = {
         date: date,
-        status: status,
+        status: cellText(row.status).toLowerCase(),
         isToday: date === today,
-        relativeLabel: relativeLabel[date] || null,
-        // the raw question text, so a row that won't parse is still
-        // recognisable in the table instead of showing three dashes
-        rawText: [1, 2, 3].map(function (n) { return cellText(row["q" + n + "_text"]); })
+        relativeLabel: relativeLabel[date] || null
       };
       try {
         entry.ok = true;
@@ -235,147 +250,141 @@ async function fetchAndRenderSheet() {
       }
       return entry;
     })
-    .filter(function (entry) { return entry.relativeLabel !== null; })
-    .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-
-  if (sheetRows.length === 0) {
-    statusEl.innerHTML = banner("warn", "No row dated yesterday, today or tomorrow yet — add one with today's date to get started.");
-    btn.disabled = false;
-    return;
-  }
+    .filter(function (entry) { return entry.relativeLabel !== null; });
 
   const liveToday = sheetRows.find(function (r) { return r.isToday && r.status === "live" && r.ok; });
-  const todayLooksRight = sheetRows.some(function (r) { return r.isToday; });
+  const anyToday  = sheetRows.find(function (r) { return r.isToday; });
 
   if (liveToday) {
-    statusEl.innerHTML = banner("good", "Today's quiz (" + todayLabel() + ") is live and reads correctly.");
-  } else if (!todayLooksRight) {
-    statusEl.innerHTML = banner("warn", "No row is dated today (" + todayLabel() +
-      ") yet. Players are seeing the built-in sample questions.");
+    statusEl.innerHTML = banner("good", "Today's quiz is live and reads correctly.");
+    todaysQuestions = liveToday.questions;
+  } else if (!anyToday) {
+    statusEl.innerHTML = banner("warn", "No row is dated today yet — players are seeing the built-in sample questions.");
+    todaysQuestions = null;
+  } else if (!anyToday.ok) {
+    statusEl.innerHTML = banner("bad", "Today's row doesn't read correctly: " + anyToday.error);
+    todaysQuestions = null;
   } else {
-    const todays = sheetRows.filter(function (r) { return r.isToday; });
-    const reason = todays.every(function (r) { return r.status !== "live"; })
-      ? 'today’s row isn’t marked "live" yet'
-      : "today's row doesn't read correctly (see below)";
-    statusEl.innerHTML = banner("warn", "Today (" + todayLabel() + ") isn't showing the real quiz yet — " +
-      reason + ". Players are seeing the built-in sample questions.");
+    statusEl.innerHTML = banner("warn", 'Today\u2019s row isn\u2019t marked "live" yet (it is "' +
+      (anyToday.status || "blank") + '"), so players are seeing the sample questions. The preview below is that row.');
+    todaysQuestions = anyToday.questions;
   }
 
-  renderSheetTable();
-  rowsWrap.hidden = false;
+  renderTodaysQuestionList();
+  renderTomorrowNote(tomorrow);
   btn.disabled = false;
 
-  // Select today's row if there is one, else the first row
-  const defaultIndex = sheetRows.findIndex(function (r) { return r.isToday; });
-  selectSheetRow(defaultIndex === -1 ? 0 : defaultIndex);
+  // The difficulty chart needs the points-per-day map this function builds
+  renderAnalytics();
 }
 
-function renderSheetTable() {
-  const body = document.getElementById("sheet-rows");
-  body.innerHTML = "";
+/** Three buttons — the questions themselves stay behind a click. */
+function renderTodaysQuestionList() {
+  const list = document.getElementById("today-questions");
+  list.innerHTML = "";
 
-  sheetRows.forEach(function (row, index) {
-    const tr = document.createElement("tr");
-    tr.dataset.index = index;
-    tr.addEventListener("click", function () { selectSheetRow(index); });
-
-    const qCell = function (n) {
-      const text = row.ok ? row.questions[n - 1].text : row.rawText[n - 1];
-      if (!text) return "—";
-      return text.length > 34 ? text.slice(0, 34) + "…" : text;
-    };
-
-    tr.innerHTML =
-      "<td>" + escapeHtml(row.date) + (row.relativeLabel
-        ? ' <span class="pill pill--muted">' + row.relativeLabel + '</span>' : "") + "</td>" +
-      "<td>" + statusPill(row.status) + "</td>" +
-      "<td>" + escapeHtml(qCell(1)) + "</td>" +
-      "<td>" + escapeHtml(qCell(2)) + "</td>" +
-      "<td>" + escapeHtml(qCell(3)) + "</td>" +
-      "<td>" + (row.ok
-        ? '<span class="pill pill--good">OK</span>'
-        : '<span class="pill pill--bad" title="' + escapeHtml(row.error) + '">PROBLEM</span>') + "</td>";
-    body.appendChild(tr);
-  });
-}
-
-function statusPill(status) {
-  if (status === "live") return '<span class="pill pill--good">live</span>';
-  if (status === "draft") return '<span class="pill pill--warn">draft</span>';
-  if (status === "archived") return '<span class="pill pill--muted">archived</span>';
-  return '<span class="pill pill--bad">"' + escapeHtml(status) + '"?</span>';
-}
-
-function selectSheetRow(index) {
-  selectedRowIndex = index;
-  document.querySelectorAll("#sheet-rows tr").forEach(function (tr) {
-    tr.classList.toggle("is-selected", Number(tr.dataset.index) === index);
-  });
-  renderSheetDetail(sheetRows[index]);
-}
-
-/** The full breakdown of one row's three questions — or its error. */
-function renderSheetDetail(row) {
-  const el = document.getElementById("sheet-detail");
-  if (!row) { el.innerHTML = ""; return; }
-
-  if (!row.ok) {
-    el.innerHTML = banner("bad", "This row won't reach players: " + escapeHtml(row.error));
+  if (!todaysQuestions) {
+    list.innerHTML = '<p class="muted" style="font-size:16px">Nothing to preview yet.</p>';
     return;
   }
 
-  el.innerHTML = row.questions.map(function (q, i) {
-    return questionDetailHtml(q, i + 1);
-  }).join("");
+  todaysQuestions.forEach(function (question, i) {
+    const btn = document.createElement("button");
+    btn.className = "q-open";
+    btn.innerHTML = "QUESTION 0" + (i + 1) + '<span class="arrow">&#9654;</span>';
+    btn.addEventListener("click", function () { openQuestionPreview(i); });
+    list.appendChild(btn);
+  });
 }
 
-function questionDetailHtml(question, n) {
-  let body = "<h4>Q" + n + " — " + escapeHtml(question.type === "mcq" ? "multiple choice" : "typed") +
-             " · " + question.points + " pts</h4>" +
-             "<p>" + escapeHtml(question.text) + "</p>";
+/** One quiet line, so tomorrow's row can be checked without leaving here. */
+function renderTomorrowNote(tomorrow) {
+  const el = document.getElementById("tomorrow-note");
+  const row = sheetRows.find(function (r) { return r.date === tomorrow; });
+  if (!row) {
+    el.textContent = "Tomorrow: no row yet.";
+  } else if (!row.ok) {
+    el.textContent = "Tomorrow: row exists but won't read — " + row.error;
+  } else {
+    el.textContent = 'Tomorrow: ready (' + (row.status || "no status") + ").";
+  }
+}
+
+
+/* =========================================================================
+   QUESTION PREVIEW — drawn the way the game draws it
+   ========================================================================= */
+
+function openQuestionPreview(index) {
+  const question = todaysQuestions && todaysQuestions[index];
+  if (!question) return;
+
+  const body = document.getElementById("qpreview-body");
+  let html = '<span class="qp-tag">&#9733; ' + question.points +
+             (question.points === 1 ? " PT" : " PTS") + "</span>";
+  html += '<p class="qp-q">' + escapeHtml(question.text) + "</p>";
 
   if (question.image) {
-    body += '<img src="' + escapeHtml(question.image) + '" alt="Picture for Q' + n + '" ' +
-            'onerror="this.replaceWith(Object.assign(document.createElement(\'p\'),' +
-            '{className:\'muted\',textContent:\'Picture didn\\u2019t load: \' + this.src}))">';
+    html += '<img class="qp-img" src="' + escapeHtml(question.image) + '" alt="Picture for question ' +
+            (index + 1) + '" onerror="this.replaceWith(Object.assign(document.createElement(\'p\'),' +
+            '{className:\'qp-note\',textContent:\'Picture didn\\u2019t load.\'}))">';
   }
 
-  // The clip plays here too, so a bad link is caught before anyone plays it
   if (question.media) {
     const url = escapeHtml(question.media.url);
     if (question.media.embed) {
-      // Same sandbox as the player's embed (index.html) — blocks YouTube's
-      // title link / Drive's "open in new window" icon, keeps playback
-      body += '<iframe class="q-clip" src="' + url + '" title="Clip for Q' + n + '" ' +
+      html += '<iframe class="qp-clip" src="' + url + '" title="Clip" ' +
               'referrerpolicy="strict-origin-when-cross-origin" ' +
               'sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen></iframe>';
     } else if (question.media.kind === "audio") {
-      body += '<audio class="q-clip" src="' + url + '" controls preload="metadata"></audio>';
+      html += '<audio class="qp-clip" src="' + url + '" controls preload="metadata"></audio>';
     } else {
-      body += '<video class="q-clip" src="' + url + '" controls preload="metadata" playsinline></video>';
+      html += '<video class="qp-clip" src="' + url + '" controls preload="metadata" playsinline></video>';
     }
   }
 
   if (question.type === "mcq") {
     const letters = ["A", "B", "C", "D"];
-    body += question.options.map(function (opt, i) {
-      const correct = i === question.correct;
-      return '<div class="opt' + (correct ? " is-correct" : "") + '">' +
-             letters[i] + ". " + escapeHtml(opt) + (correct ? " ✓" : "") + "</div>";
-    }).join("");
+    html += '<p class="qp-label">THE OPTIONS PLAYERS SEE</p>';
+    question.options.forEach(function (opt, i) {
+      html += '<div class="qp-opt' + (i === question.correct ? " is-correct" : "") + '">' +
+              '<span class="letter">' + letters[i] + '</span><span>' + escapeHtml(opt) +
+              (i === question.correct ? "  &#10003;" : "") + "</span></div>";
+    });
   } else {
-    partsOf(question).forEach(function (part, i) {
-      body += '<div class="part"><b>Part ' + (i + 1) + ':</b> accepts ' +
-              part.answers.map(escapeHtml).join(", ") + " — " + part.points + " pts</div>";
+    const parts = partsOf(question);
+    html += '<p class="qp-label">CORRECT ANSWER</p>';
+    parts.forEach(function (part, i) {
+      if (parts.length > 1) {
+        html += '<p class="qp-part-label">PART ' + (i + 1) + " &middot; " + part.points +
+                (part.points === 1 ? " PT" : " PTS") + "</p>";
+      }
+      html += '<div class="qp-field">' + escapeHtml(part.answers[0]) + "</div>";
+      if (part.answers.length > 1) {
+        html += '<p class="qp-alt">Also accepted: ' +
+                part.answers.slice(1).map(escapeHtml).join(", ") + "</p>";
+      }
     });
   }
 
-  return '<div class="q-detail">' + body + "</div>";
+  html += '<p class="qp-foot">Question ' + (index + 1) + " of " + todaysQuestions.length +
+          " &middot; " + (question.type === "mcq" ? "multiple choice" : "typed answer") +
+          " &middot; near-miss spellings are accepted automatically.</p>";
+
+  body.innerHTML = html;
+  document.getElementById("qpreview-overlay").classList.add("is-active");
+  document.getElementById("qpreview-close").focus();
+}
+
+function closeQuestionPreview() {
+  document.getElementById("qpreview-overlay").classList.remove("is-active");
+  // Stop a clip that is still playing behind the overlay
+  document.getElementById("qpreview-body").innerHTML = "";
 }
 
 
 /* =========================================================================
-   SECTION 2 — LEADERBOARD MANAGEMENT
+   SECTION 2 — LEADERBOARD
    ========================================================================= */
 
 async function refreshLeaderboardSection() {
@@ -384,7 +393,6 @@ async function refreshLeaderboardSection() {
   if (!isFirebaseConfigured()) {
     unconfigured.hidden = false;
     document.getElementById("board-wrap").hidden = true;
-    document.getElementById("alltime-wrap").hidden = true;
     document.getElementById("btn-reset").disabled = true;
     document.getElementById("btn-export").disabled = true;
     return;
@@ -399,17 +407,15 @@ async function refreshLeaderboardSection() {
     return;
   }
 
-  await Promise.all([loadTodayTable(), loadAllTimeTable()]);
+  await loadBoards();
 }
 
-/** Like app.js's readTodayScores(), but keeps each document's id so a row can be deleted. */
 async function readTodayScoresWithIds() {
   const { collection, getDocs } = firebase.fns;
   const snapshot = await getDocs(collection(firebase.db, "daily", todayKey(), "scores"));
   return snapshot.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
 }
 
-/** Like app.js's readAllTime(), but keeps each document's id. */
 async function readAllTimeWithIds() {
   const { collection, getDocs } = firebase.fns;
   const snapshot = await getDocs(collection(firebase.db, "alltime"));
@@ -426,100 +432,137 @@ async function deleteAllTimeScore(id) {
   await deleteDoc(doc(firebase.db, "alltime", id));
 }
 
-let todaysRows = [];   // kept at module scope so Export can read exactly what's on screen
+let todaysRows = [];     // today's scores, best first
+let allTimeRows = [];    // every player's running total, best first
+let boardMode = "today";
 
-async function loadTodayTable() {
-  const wrap = document.getElementById("board-wrap");
-  const body = document.getElementById("today-rows");
-  const empty = document.getElementById("today-empty");
+/** Reads both boards once, then draws whichever chip is selected. */
+async function loadBoards() {
+  document.getElementById("board-wrap").hidden = false;
 
-  wrap.hidden = false;
-  todaysRows = sortToday(await readTodayScoresWithIds());
+  const [today, allTime] = await Promise.all([
+    readTodayScoresWithIds(),
+    readAllTimeWithIds()
+  ]);
 
-  body.innerHTML = "";
-  empty.hidden = todaysRows.length > 0;
-
-  todaysRows.forEach(function (row, i) {
-    const tr = document.createElement("tr");
-    tr.innerHTML =
-      "<td>" + rankBadge(i + 1) + "</td>" +
-      "<td>" + escapeHtml(row.name) + "</td>" +
-      '<td class="num">' + row.points + "</td>" +
-      '<td class="num">' + escapeHtml(row.time_display || "") + "</td>" +
-      '<td><button class="small" data-remove="' + escapeHtml(row.id) + '" ' +
-      'title="Remove just this player’s score for today">Remove</button></td>';
-    body.appendChild(tr);
-  });
-
-  body.querySelectorAll("[data-remove]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const row = todaysRows.find(function (r) { return r.id === btn.dataset.remove; });
-      if (!row) return;
-      openConfirm(
-        "REMOVE TODAY'S SCORE?",
-        row.name + "'s score for today will be removed. This can't be undone.",
-        async function () {
-          btn.disabled = true;
-          await deleteTodayScore(row.id);
-          await loadTodayTable();
-        }
-      );
-    });
-  });
-}
-
-async function loadAllTimeTable() {
-  const wrap = document.getElementById("alltime-wrap");
-  const body = document.getElementById("alltime-rows");
-  const empty = document.getElementById("alltime-empty");
-
-  wrap.hidden = false;
-  const rows = (await readAllTimeWithIds()).sort(function (a, b) {
+  todaysRows = sortToday(today);
+  allTimeRows = allTime.sort(function (a, b) {
     return (b.total_points || 0) - (a.total_points || 0);
   });
 
+  renderBoard();
+  renderAnalytics();
+}
+
+function renderBoard() {
+  const head = document.getElementById("board-head");
+  const body = document.getElementById("board-rows");
+  const empty = document.getElementById("board-empty");
   body.innerHTML = "";
-  empty.hidden = rows.length > 0;
 
-  rows.forEach(function (row) {
-    const tr = document.createElement("tr");
-    tr.innerHTML =
-      "<td>" + escapeHtml(row.name) + "</td>" +
-      '<td class="num">' + (row.total_points || 0) + "</td>" +
-      '<td class="num">' + (row.days_played || 0) + "</td>" +
-      '<td><button class="small" data-remove-alltime="' + escapeHtml(row.id) + '" ' +
-      'title="Remove this player’s entire all-time total">Remove</button></td>';
-    body.appendChild(tr);
-  });
+  if (boardMode === "today") {
+    head.innerHTML = '<tr><th>#</th><th>NAME</th><th class="num">POINTS</th>' +
+                     '<th class="num">TIME</th><th class="num">QUESTIONS</th><th></th></tr>';
+    empty.textContent = "Nobody has played today yet.";
+    empty.hidden = todaysRows.length > 0;
 
-  body.querySelectorAll("[data-remove-alltime]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const row = rows.find(function (r) { return r.id === btn.dataset.removeAlltime; });
-      if (!row) return;
-      openConfirm(
-        "REMOVE ALL-TIME TOTAL?",
-        row.name + "'s entire all-time total (" + (row.total_points || 0) + " pts over " +
-          (row.days_played || 0) + " day" + (row.days_played === 1 ? "" : "s") +
-          ") will be removed. This can't be undone and does not affect today's scores.",
-        async function () {
-          btn.disabled = true;
-          await deleteAllTimeScore(row.id);
-          await loadAllTimeTable();
-        }
-      );
+    todaysRows.forEach(function (row, i) {
+      const tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + rankBadge(i + 1) + "</td>" +
+        "<td>" + escapeHtml(row.name) + "</td>" +
+        '<td class="num">' + row.points + "</td>" +
+        '<td class="num">' + escapeHtml(row.time_display || "") + "</td>" +
+        '<td class="num">' + outcomeDots(row.outcomes) + "</td>" +
+        '<td><button class="tiny" data-remove="' + escapeHtml(row.id) + '" ' +
+        'title="Remove just this player\u2019s score for today">Remove</button></td>';
+      body.appendChild(tr);
     });
+
+    body.querySelectorAll("[data-remove]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const row = todaysRows.find(function (r) { return r.id === btn.dataset.remove; });
+        if (!row) return;
+        openConfirm(
+          "REMOVE TODAY'S SCORE?",
+          row.name + "'s score for today will be deleted. This cannot be undone.",
+          async function () {
+            btn.disabled = true;
+            await deleteTodayScore(row.id);
+            await loadBoards();
+          }
+        );
+      });
+    });
+  } else {
+    head.innerHTML = '<tr><th>#</th><th>NAME</th><th class="num">TOTAL</th>' +
+                     '<th class="num">DAYS</th><th class="num">STREAK</th><th class="num">BEST</th><th></th></tr>';
+    empty.textContent = "No all-time scores yet.";
+    empty.hidden = allTimeRows.length > 0;
+
+    allTimeRows.forEach(function (row, i) {
+      const tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + rankBadge(i + 1) + "</td>" +
+        "<td>" + escapeHtml(row.name) + "</td>" +
+        '<td class="num">' + (row.total_points || 0) + "</td>" +
+        '<td class="num">' + (row.days_played || 0) + "</td>" +
+        '<td class="num">' + (row.current_streak || 0) + "</td>" +
+        '<td class="num">' + (row.longest_streak || 0) + "</td>" +
+        '<td><button class="tiny" data-remove-alltime="' + escapeHtml(row.id) + '" ' +
+        'title="Remove this player\u2019s entire all-time total">Remove</button></td>';
+      body.appendChild(tr);
+    });
+
+    body.querySelectorAll("[data-remove-alltime]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const row = allTimeRows.find(function (r) { return r.id === btn.dataset.removeAlltime; });
+        if (!row) return;
+        openConfirm(
+          "REMOVE ALL-TIME TOTAL?",
+          row.name + "'s entire all-time total (" + (row.total_points || 0) + " pts over " +
+            (row.days_played || 0) + " day" + (row.days_played === 1 ? "" : "s") +
+            ") will be deleted. This cannot be undone and does not affect today's scores.",
+          async function () {
+            btn.disabled = true;
+            await deleteAllTimeScore(row.id);
+            await loadBoards();
+          }
+        );
+      });
+    });
+  }
+}
+
+/** A run's three questions at a glance, in the same marks the share card uses. */
+function outcomeDots(outcomes) {
+  if (!Array.isArray(outcomes) || outcomes.length === 0) return '<span class="muted">—</span>';
+  const mark = { right: "&#9733;", partial: "&#9678;", wrong: "&#9679;" };
+  const tone = { right: "var(--ok-ink)", partial: "var(--warn-ink)", wrong: "var(--bad-ink)" };
+  return outcomes.map(function (o) {
+    return '<span style="color:' + (tone[o] || "var(--dim)") + '" title="' + o + '">' +
+           (mark[o] || "?") + "</span>";
+  }).join(" ");
+}
+
+function selectBoard(mode) {
+  boardMode = mode;
+  document.querySelectorAll("#board-chips .chip").forEach(function (chip) {
+    chip.classList.toggle("is-on", chip.dataset.board === mode);
   });
+  renderBoard();
 }
 
 function resetTodaysScores() {
   if (todaysRows.length === 0) {
-    alert("There's nothing to reset — nobody has played today yet.");
+    openConfirm("NOTHING TO RESET", "Nobody has played today yet.", function () {});
     return;
   }
   openConfirm(
     "RESET TODAY'S SCORES?",
-    "All " + todaysRows.length + " of today's scores will be deleted. This can't be undone. " +
-      "All-time totals are not affected.",
+    "This permanently deletes all " + todaysRows.length + " of today's scores. " +
+      "It cannot be undone, and there is no backup. All-time totals are left untouched, " +
+      "so players keep their running points and streaks.",
     async function () {
       const btn = document.getElementById("btn-reset");
       btn.disabled = true;
@@ -527,7 +570,7 @@ function resetTodaysScores() {
         for (const row of todaysRows) {
           await deleteTodayScore(row.id);
         }
-        await loadTodayTable();
+        await loadBoards();
       } finally {
         btn.disabled = false;
       }
@@ -535,17 +578,33 @@ function resetTodaysScores() {
   );
 }
 
+/** Exports whichever board is on screen. */
 function exportTodaysResults() {
-  const header = "rank,name,points,time\n";
-  const lines = todaysRows.map(function (row, i) {
-    return [i + 1, csvField(row.name), row.points, csvField(row.time_display || "")].join(",");
-  });
+  let header, lines, filename;
+
+  if (boardMode === "today") {
+    header = "rank,name,points,time_seconds,time,q1,q2,q3\n";
+    lines = todaysRows.map(function (row, i) {
+      const o = Array.isArray(row.outcomes) ? row.outcomes : [];
+      return [i + 1, csvField(row.name), row.points, row.time_seconds || "",
+              csvField(row.time_display || ""), o[0] || "", o[1] || "", o[2] || ""].join(",");
+    });
+    filename = "sideques_today_" + todayKey() + ".csv";
+  } else {
+    header = "rank,name,total_points,days_played,current_streak,longest_streak,last_played\n";
+    lines = allTimeRows.map(function (row, i) {
+      return [i + 1, csvField(row.name), row.total_points || 0, row.days_played || 0,
+              row.current_streak || 0, row.longest_streak || 0,
+              csvField(row.last_played_date || "")].join(",");
+    });
+    filename = "sideques_alltime_" + todayKey() + ".csv";
+  }
 
   const blob = new Blob([header + lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "sideques_scores_" + todayKey() + ".csv";
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -556,6 +615,324 @@ function exportTodaysResults() {
 function csvField(value) {
   const text = String(value);
   return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+
+
+/* =========================================================================
+   SECTION 3 — ANALYTICS
+   -------------------------------------------------------------------------
+   Everything here is worked out from data the game already keeps:
+     · alltime/{uid}.history — {date, points} per player, last 60 days
+     · daily/{date}/scores   — today's points, seconds and per-question marks
+     · the Google Sheet      — how many points were on offer on each day
+   Charts are hand-drawn SVG so the page stays dependency-free and themed.
+   ========================================================================= */
+
+let rangeDays = 14;
+
+/** date → every score recorded that day, from the all-time history arrays. */
+function pointsByDate() {
+  const map = {};
+  allTimeRows.forEach(function (player) {
+    (player.history || []).forEach(function (entry) {
+      if (!entry || !entry.date) return;
+      (map[entry.date] = map[entry.date] || []).push(Number(entry.points) || 0);
+    });
+  });
+  return map;
+}
+
+/** The last N dates that actually had players, oldest first. */
+function recentDates(map, count) {
+  return Object.keys(map).sort().slice(-count);
+}
+
+function median(values) {
+  if (values.length === 0) return null;
+  const sorted = values.slice().sort(function (a, b) { return a - b; });
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function mean(values) {
+  if (values.length === 0) return null;
+  return values.reduce(function (a, b) { return a + b; }, 0) / values.length;
+}
+
+function renderAnalytics() {
+  // Called from both the Sheet fetch and the board load — whichever finishes
+  // second draws the full picture, the first draws what it can.
+  if (!Array.isArray(allTimeRows)) return;
+
+  renderKpis();
+  renderPlayersChart();
+  renderDifficultyChart();
+  renderSpreadChart();
+}
+
+function setKpi(id, value, foot) {
+  document.getElementById("kpi-" + id).innerHTML = value;
+  document.getElementById("kpi-" + id + "-foot").innerHTML = foot || "&nbsp;";
+}
+
+function renderKpis() {
+  const map = pointsByDate();
+  const today = todayKey();
+  const maxToday = maxPointsByDate[today] || null;
+
+  // 1 — total players ever
+  setKpi("total", String(allTimeRows.length),
+    allTimeRows.length === 0 ? "No players yet" : "accounts that have played at least once");
+
+  // 2 — players today, against the seven days before it
+  const past = Object.keys(map).sort().filter(function (d) { return d < today; }).slice(-7);
+  const average = mean(past.map(function (d) { return map[d].length; }));
+  let foot = "no earlier days to compare";
+  if (average !== null && average > 0) {
+    const diff = todaysRows.length - average;
+    const pct = Math.round((diff / average) * 100);
+    const arrow = diff >= 0 ? '<span class="up">&#9650; ' : '<span class="down">&#9660; ';
+    foot = arrow + Math.abs(pct) + "%</span> vs 7-day avg of " + average.toFixed(1);
+  }
+  setKpi("today", String(todaysRows.length), foot);
+
+  // 3 — average score today, as a share of what was on offer
+  if (todaysRows.length === 0) {
+    setKpi("score", "—", "nobody has played yet");
+  } else if (!maxToday) {
+    const avg = mean(todaysRows.map(function (r) { return r.points || 0; }));
+    setKpi("score", avg.toFixed(1) + '<span class="unit"> pts</span>',
+      "can't show a % — today's row isn't in the Sheet");
+  } else {
+    const avg = mean(todaysRows.map(function (r) { return r.points || 0; }));
+    setKpi("score", Math.round((avg / maxToday) * 100) + '<span class="unit">%</span>',
+      avg.toFixed(1) + " of " + maxToday + " points on offer");
+  }
+
+  // 4 — median finish time today
+  const seconds = todaysRows.map(function (r) { return Number(r.time_seconds); })
+    .filter(function (v) { return !isNaN(v) && v > 0; });
+  const mid = median(seconds);
+  if (mid === null) {
+    setKpi("time", "—", "nobody has played yet");
+  } else {
+    const fastest = Math.min.apply(null, seconds);
+    setKpi("time", formatDuration(Math.round(mid)).toUpperCase(),
+      "fastest today: " + formatDuration(fastest));
+  }
+}
+
+/* ---------- chart helpers ---------- */
+
+const CH = { w: 320, h: 150, left: 24, right: 6, top: 10, bottom: 20 };
+
+function chartFrame(inner) {
+  return '<svg viewBox="0 0 ' + CH.w + " " + CH.h + '" role="img">' + inner + "</svg>";
+}
+
+/** A round-ish upper bound, so the axis reads 0 / 5 / 10 rather than 0 / 7. */
+function niceMax(value) {
+  if (value <= 5) return 5;
+  if (value <= 10) return 10;
+  return Math.ceil(value / 10) * 10;
+}
+
+function shortDate(key) {
+  const parts = key.split("-");
+  return parts.length === 3 ? parts[2] + "/" + parts[1] : key;
+}
+
+/** Date labels at both ends and the middle — any more and they collide. */
+function xLabels(dates, x) {
+  const picks = dates.length <= 2 ? dates.map(function (_, i) { return i; })
+                                  : [0, Math.floor(dates.length / 2), dates.length - 1];
+  return picks.map(function (i) {
+    const anchor = i === 0 ? "start" : (i === dates.length - 1 ? "end" : "middle");
+    return '<text class="ch-label" x="' + x(i) + '" y="' + (CH.h - 6) +
+           '" text-anchor="' + anchor + '">' + shortDate(dates[i]) + "</text>";
+  }).join("");
+}
+
+function renderPlayersChart() {
+  const el = document.getElementById("chart-players");
+  const map = pointsByDate();
+  const dates = recentDates(map, rangeDays);
+
+  if (dates.length === 0) {
+    el.innerHTML = '<p class="chart-empty">No plays recorded yet.</p>';
+    return;
+  }
+
+  const counts = dates.map(function (d) { return map[d].length; });
+  const top = niceMax(Math.max.apply(null, counts));
+  const plotW = CH.w - CH.left - CH.right;
+  const plotH = CH.h - CH.top - CH.bottom;
+  const step = plotW / dates.length;
+  const barW = Math.max(2, Math.min(step * 0.68, 22));
+
+  let svg = "";
+  [0, 0.5, 1].forEach(function (f) {
+    const y = CH.top + plotH * (1 - f);
+    svg += '<line class="ch-grid" x1="' + CH.left + '" y1="' + y + '" x2="' + (CH.w - CH.right) + '" y2="' + y + '"/>';
+    svg += '<text class="ch-val" x="' + (CH.left - 4) + '" y="' + (y + 2.5) + '" text-anchor="end">' +
+           Math.round(top * f) + "</text>";
+  });
+
+  dates.forEach(function (date, i) {
+    const value = map[date].length;
+    const barH = top === 0 ? 0 : (value / top) * plotH;
+    const x = CH.left + step * i + (step - barW) / 2;
+    svg += '<rect class="ch-bar" x="' + x.toFixed(1) + '" y="' + (CH.top + plotH - barH).toFixed(1) +
+           '" width="' + barW.toFixed(1) + '" height="' + Math.max(barH, value > 0 ? 1.5 : 0).toFixed(1) +
+           '" rx="1.5"><title>' + date + ": " + value + " player" + (value === 1 ? "" : "s") + "</title></rect>";
+  });
+
+  svg += '<line class="ch-axis" x1="' + CH.left + '" y1="' + (CH.top + plotH) +
+         '" x2="' + (CH.w - CH.right) + '" y2="' + (CH.top + plotH) + '"/>';
+  svg += xLabels(dates, function (i) { return CH.left + step * i + step / 2; });
+
+  const total = counts.reduce(function (a, b) { return a + b; }, 0);
+  el.innerHTML = chartFrame(svg) +
+    '<p class="chart-sub" style="margin:10px 0 0">' + total + " finishes over " + dates.length +
+    " day" + (dates.length === 1 ? "" : "s") + " · busiest " + Math.max.apply(null, counts) + " in a day.</p>";
+}
+
+function renderDifficultyChart() {
+  const el = document.getElementById("chart-difficulty");
+  const map = pointsByDate();
+  const dates = recentDates(map, rangeDays).filter(function (d) { return maxPointsByDate[d]; });
+
+  if (dates.length < 2) {
+    el.innerHTML = '<p class="chart-empty">Needs at least two days that are also in the Sheet. ' +
+      (Object.keys(maxPointsByDate).length === 0 ? "The Sheet hasn\u2019t loaded yet." : "") + "</p>";
+    return;
+  }
+
+  const pcts = dates.map(function (d) {
+    return (mean(map[d]) / maxPointsByDate[d]) * 100;
+  });
+  const plotW = CH.w - CH.left - CH.right;
+  const plotH = CH.h - CH.top - CH.bottom;
+  const x = function (i) { return CH.left + (plotW / Math.max(1, dates.length - 1)) * i; };
+  const y = function (p) { return CH.top + plotH * (1 - Math.max(0, Math.min(100, p)) / 100); };
+
+  let svg = "";
+  [0, 50, 100].forEach(function (p) {
+    svg += '<line class="ch-grid" x1="' + CH.left + '" y1="' + y(p) + '" x2="' + (CH.w - CH.right) + '" y2="' + y(p) + '"/>';
+    svg += '<text class="ch-val" x="' + (CH.left - 4) + '" y="' + (y(p) + 2.5) + '" text-anchor="end">' + p + "</text>";
+  });
+
+  svg += '<polyline class="ch-line" points="' +
+    pcts.map(function (p, i) { return x(i).toFixed(1) + "," + y(p).toFixed(1); }).join(" ") + '"/>';
+
+  pcts.forEach(function (p, i) {
+    svg += '<circle class="ch-dot" cx="' + x(i).toFixed(1) + '" cy="' + y(p).toFixed(1) + '" r="2.2">' +
+           "<title>" + dates[i] + ": " + Math.round(p) + "% (" + mean(map[dates[i]]).toFixed(1) +
+           " of " + maxPointsByDate[dates[i]] + ")</title></circle>";
+  });
+
+  svg += xLabels(dates, x);
+
+  const avg = mean(pcts);
+  const hardest = dates[pcts.indexOf(Math.min.apply(null, pcts))];
+  el.innerHTML = chartFrame(svg) +
+    '<p class="chart-sub" style="margin:10px 0 0">Average ' + Math.round(avg) +
+    "% · hardest day " + hardest + " at " + Math.round(Math.min.apply(null, pcts)) + "%.</p>";
+}
+
+function renderSpreadChart() {
+  const el = document.getElementById("chart-spread");
+  const maxToday = maxPointsByDate[todayKey()] || null;
+
+  if (todaysRows.length === 0) {
+    el.innerHTML = '<p class="chart-empty">Nobody has played today yet.</p>';
+    return;
+  }
+
+  // --- part one: how players did overall -------------------------------
+  let full = 0, part = 0, none = 0;
+  todaysRows.forEach(function (row) {
+    const points = row.points || 0;
+    if (maxToday && points >= maxToday) full++;
+    else if (points > 0) part++;
+    else none++;
+  });
+
+  const rows = [
+    { label: maxToday ? "FULL MARKS" : "TOP SCORE", value: full, cls: "seg--right" },
+    { label: "PARTIAL", value: part, cls: "seg--partial" },
+    { label: "NOTHING", value: none, cls: "seg--wrong" }
+  ];
+  const total = todaysRows.length;
+  let html = '<div style="margin-bottom:6px">' + horizontalBars(rows, total) + "</div>";
+
+  // --- part two: question by question ----------------------------------
+  const withMarks = todaysRows.filter(function (r) { return Array.isArray(r.outcomes) && r.outcomes.length; });
+  html += '<p class="chart-title" style="margin:18px 0 8px">BY QUESTION</p>';
+
+  if (withMarks.length === 0) {
+    html += '<p class="chart-empty" style="padding:4px 0">Per-question results are recorded from now on. ' +
+            "They'll appear here once someone finishes a run.</p>";
+  } else {
+    const count = Math.max.apply(null, withMarks.map(function (r) { return r.outcomes.length; }));
+    for (let q = 0; q < count; q++) {
+      const marks = withMarks.map(function (r) { return r.outcomes[q]; }).filter(Boolean);
+      const right = marks.filter(function (m) { return m === "right"; }).length;
+      const partial = marks.filter(function (m) { return m === "partial"; }).length;
+      const wrong = marks.filter(function (m) { return m === "wrong"; }).length;
+      html += '<p class="chart-sub" style="margin:0 0 4px">QUESTION 0' + (q + 1) + " &middot; " +
+              (marks.length ? Math.round((right / marks.length) * 100) : 0) + "% fully correct</p>";
+      html += '<div style="margin-bottom:10px">' + horizontalBars([
+        { label: "RIGHT", value: right, cls: "seg--right" },
+        { label: "PART", value: partial, cls: "seg--partial" },
+        { label: "WRONG", value: wrong, cls: "seg--wrong" }
+      ], marks.length) + "</div>";
+    }
+    if (withMarks.length < todaysRows.length) {
+      html += '<p class="chart-sub" style="margin:8px 0 0">Based on ' + withMarks.length +
+              " of " + todaysRows.length + " runs — the rest finished before this was switched on.</p>";
+    }
+  }
+
+  html += '<div class="legend">' +
+    '<span><i style="background:var(--ok-ink)"></i>right</span>' +
+    '<span><i style="background:var(--warn-ink)"></i>partly right</span>' +
+    '<span><i style="background:var(--bad-ink)"></i>wrong</span></div>';
+
+  el.innerHTML = html;
+}
+
+/** A small stack of labelled horizontal bars, each a share of `total`. */
+function horizontalBars(rows, total) {
+  const W = 320, barH = 15, gap = 7, labelW = 74, valueW = 34;
+  const height = rows.length * (barH + gap);
+  let svg = "";
+
+  rows.forEach(function (row, i) {
+    const y = i * (barH + gap);
+    const span = W - labelW - valueW;
+    const width = total > 0 ? (row.value / total) * span : 0;
+    svg += '<text class="ch-label" x="0" y="' + (y + barH / 2 + 2.5) + '">' + row.label + "</text>";
+    svg += '<rect class="seg--none" x="' + labelW + '" y="' + y + '" width="' + span +
+           '" height="' + barH + '" rx="2" opacity="0.35"/>';
+    if (width > 0) {
+      svg += '<rect class="' + row.cls + '" x="' + labelW + '" y="' + y + '" width="' + width.toFixed(1) +
+             '" height="' + barH + '" rx="2"/>';
+    }
+    svg += '<text class="ch-val" x="' + W + '" y="' + (y + barH / 2 + 2.5) + '" text-anchor="end">' +
+           row.value + (total > 0 ? " (" + Math.round((row.value / total) * 100) + "%)" : "") + "</text>";
+  });
+
+  return '<svg viewBox="0 0 ' + W + " " + height + '" role="img">' + svg + "</svg>";
+}
+
+function selectRange(days) {
+  rangeDays = days;
+  document.querySelectorAll("#range-chips .chip").forEach(function (chip) {
+    chip.classList.toggle("is-on", Number(chip.dataset.range) === days);
+  });
+  renderPlayersChart();
+  renderDifficultyChart();
 }
 
 
@@ -590,6 +967,23 @@ function initAdmin() {
   document.getElementById("btn-export").addEventListener("click", exportTodaysResults);
   document.getElementById("confirm-cancel").addEventListener("click", closeConfirm);
   document.getElementById("confirm-ok").addEventListener("click", runConfirmedAction);
+
+  document.querySelectorAll("#board-chips .chip").forEach(function (chip) {
+    chip.addEventListener("click", function () { selectBoard(chip.dataset.board); });
+  });
+  document.querySelectorAll("#range-chips .chip").forEach(function (chip) {
+    chip.addEventListener("click", function () { selectRange(Number(chip.dataset.range)); });
+  });
+
+  document.getElementById("qpreview-close").addEventListener("click", closeQuestionPreview);
+  document.getElementById("qpreview-overlay").addEventListener("click", function (event) {
+    if (event.target === event.currentTarget) closeQuestionPreview();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    closeQuestionPreview();
+    closeConfirm();
+  });
 
   if (isUnlocked()) {
     showPanel();
