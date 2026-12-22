@@ -1142,6 +1142,7 @@ function ensureAuth() {
     // via checkRemotePlayStatus().
     await new Promise(function (resolve) {
       authLib.onAuthStateChanged(firebase.auth, async function (user) {
+        const firstAnswer = !authChecked;
         state.authUser = user ? { uid: user.uid, name: user.displayName || "Player" } : null;
         authChecked = true;
         // Remembering this is what lets the next visit know whether it's
@@ -1164,6 +1165,9 @@ function ensureAuth() {
         await checkRemotePlayStatus();
         showSignedInState();     // the popup finishes long after init() did
         refreshPlayedState();
+        // Signing in or out later re-colours the Top 3 (your own row is pink).
+        // The very first answer needs no refresh: start-up draws it afterwards.
+        if (!firstAnswer) refreshLiveNumbers();
         resolve();
       });
     });
@@ -1594,7 +1598,8 @@ async function updateAllTimeTotals(uid, entry) {
     longest_streak: Math.max(streak, previous ? (previous.longest_streak || 0) : 0),
     last_played_date: today,
     last_played: serverTimestamp(),
-    history: appendHistory(previous ? previous.history : null, today, entry.points)
+    history: appendHistory(previous ? previous.history : null, today, entry.points,
+      { max: maxPossiblePoints(), outcomes: entry.outcomes })
   });
 }
 
@@ -1605,12 +1610,27 @@ function nextStreak(previous) {
   return 1;   // a day was missed — starting over
 }
 
-/** Keeps the last 60 days of {date, points} — enough for weekly totals and a chart. */
-function appendHistory(history, date, points) {
+/**
+ * How many days of {date, points, max, outcomes} a player's history keeps.
+ * It used to be 60 — plenty for a weekly chart, but the stats screen's
+ * all-time figures (accuracy, perfect quizzes, best week) are worked out
+ * from this list, so it has to reach back further than two months.
+ */
+const HISTORY_DAYS = 400;
+
+/**
+ * Adds today to a player's history. `extras` carries what was on offer that
+ * day (`max`) and the per-question marks (`outcomes`), so the stats screen
+ * can tell a perfect quiz from a good one without looking anything up.
+ */
+function appendHistory(history, date, points, extras) {
   const list = (history || []).filter(function (h) { return h.date !== date; });
-  list.push({ date: date, points: points });
+  const entry = { date: date, points: points };
+  if (extras && extras.max > 0) entry.max = extras.max;
+  if (extras && Array.isArray(extras.outcomes) && extras.outcomes.length) entry.outcomes = extras.outcomes;
+  list.push(entry);
   list.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
-  return list.slice(-60);
+  return list.slice(-HISTORY_DAYS);
 }
 
 /** Everyone who has played today, straight from the database. */
@@ -2879,6 +2899,9 @@ function rankBadge(position) {
 
 /** True if a leaderboard row belongs to the player who just finished. */
 function isMyRow(row) {
+  // A signed-in player is recognised on every tab, whenever they open it —
+  // not only straight after finishing a run.
+  if (state.authUser && row.id === state.authUser.uid) return true;
   if (!state.myEntry) return false;
   if (state.myEntry.uid) return row.id === state.myEntry.uid;
   return row.name.toLowerCase() === state.myEntry.name.toLowerCase();
@@ -2920,7 +2943,12 @@ async function renderLeaderboard() {
   body.innerHTML = "";
   rows.forEach(function (row, index) {
     const tr = document.createElement("tr");
-    if (isMyRow(row)) tr.className = "is-me";
+    // Top three in green; the signed-in player's own row in pink, which wins
+    // if they're also in the top three.
+    const classes = [];
+    if (index < 3) classes.push("is-top3");
+    if (isMyRow(row)) classes.push("is-me");
+    tr.className = classes.join(" ");
 
     const rank = document.createElement("td");
     rank.className = "rank";
@@ -2988,7 +3016,9 @@ function renderTopThree(allRows) {
 
   rows.forEach(function (row, index) {
     const li = document.createElement("li");
-    li.className = "top3__row";
+    // Same colours as the full leaderboard: everyone here is top three, so
+    // green, and the signed-in player's own row is pink.
+    li.className = "top3__row is-top3" + (isMyRow(row) ? " is-me" : "");
     li.innerHTML =
       `<span class="top3__rank" data-rank="${index + 1}">${rankBadge(index + 1)}</span>` +
       `<span class="top3__name"></span>` +
@@ -3253,7 +3283,137 @@ function streakMessage(streak) {
   return `★ LEGENDARY — ${streak} DAY STREAK`;
 }
 
-/** Shows a signed-in player's streak, totals and last 7 days. */
+/* -------------------------------------------------------------------------
+   PLAYER STATS
+   Everything on the stats screen is worked out here from the player's own
+   all-time record, so none of it needs a new place to store anything.
+
+   A day's history entry is {date, points} on its own. From now on it also
+   carries `max` (the points on offer) and `outcomes` (right / partial /
+   wrong per question). Days saved before that have neither, so their
+   maximum is looked up from the Google Sheet and, for the question-by-
+   question record, a perfect day counts as three right answers while any
+   other old day is treated as unknown — which ends a run rather than
+   inventing one. Those two figures are therefore a floor for past days and
+   become exact for everything played from here on.
+   ------------------------------------------------------------------------- */
+
+const QUESTIONS_PER_QUIZ = 3;
+let sheetMaxima = null;   // date → points on offer, once the Sheet has been read
+
+/** Points on offer in one Sheet row: every qN_points, parts joined with +. */
+function pointsOnOffer(row) {
+  let total = 0;
+  for (let n = 1; n <= QUESTIONS_PER_QUIZ; n++) {
+    cellText(row["q" + n + "_points"]).split("+").forEach(function (part) {
+      const value = Number(part.trim());
+      if (part.trim() !== "" && isFinite(value)) total += value;
+    });
+  }
+  return total;
+}
+
+/** date → points on offer, for every day in the Sheet. Empty if it can't be read. */
+async function readSheetMaxima() {
+  if (sheetMaxima) return sheetMaxima;
+  try {
+    const rows = await withTimeout(fetchSheetRows(), 8, "reading past quizzes");
+    const maxima = {};
+    rows.forEach(function (row) {
+      const date = normalizeSheetDate(row.date);
+      const max = pointsOnOffer(row);
+      if (date && max > 0) maxima[date] = max;
+    });
+    sheetMaxima = maxima;
+    return maxima;
+  } catch (err) {
+    console.warn("SideQues — couldn't look up past quizzes for the stats.", err);
+    return {};
+  }
+}
+
+/** A date key moved by some days, independent of today's date. */
+function shiftDateKey(key, days) {
+  const parts = key.split("-").map(Number);
+  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days));
+  return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") +
+         "-" + String(d.getUTCDate()).padStart(2, "0");
+}
+
+/**
+ * The streak as it stands right now. The stored figure only updates when a
+ * quiz is saved, so it goes on saying "4" for days after the player stopped;
+ * a streak that wasn't played yesterday or today has ended.
+ */
+function liveStreak(data) {
+  const last = data.last_played_date;
+  if (!last) return 0;
+  return last === todayKey() || last === dateKeyOffset(-1) ? (data.current_streak || 0) : 0;
+}
+
+/**
+ * The figures on the stats screen. `maxima` is the Sheet lookup for days
+ * saved without their own `max`.
+ *
+ *   accuracy  — points earned ÷ points on offer, over every quiz played
+ *               (partial answers earn partial credit, as they do in play)
+ *   perfect   — quizzes where every point on offer was won
+ *   bestWeek  — most points in any 7 days in a row
+ *   bestRun   — most fully-correct answers in a row, across quizzes
+ */
+function computePlayerStats(data, maxima) {
+  const history = (data.history || []).slice().sort(function (a, b) {
+    return a.date < b.date ? -1 : 1;
+  });
+
+  let earned = 0, offered = 0, perfect = 0, measured = 0;
+  let run = 0, bestRun = 0;
+
+  history.forEach(function (day) {
+    const max = day.max || maxima[day.date] || 0;
+    if (max > 0) {
+      measured++;
+      earned += day.points || 0;
+      offered += max;
+      if ((day.points || 0) >= max) perfect++;
+    }
+
+    let marks = null;
+    if (Array.isArray(day.outcomes) && day.outcomes.length) {
+      marks = day.outcomes;
+    } else if (max > 0 && (day.points || 0) >= max) {
+      marks = new Array(QUESTIONS_PER_QUIZ).fill("right");
+    }
+    if (!marks) { run = 0; return; }
+    marks.forEach(function (mark) {
+      if (mark === "right") { run++; if (run > bestRun) bestRun = run; }
+      else run = 0;
+    });
+  });
+
+  let bestWeek = 0;
+  history.forEach(function (end) {
+    const from = shiftDateKey(end.date, -6);
+    const total = history.reduce(function (sum, day) {
+      return day.date >= from && day.date <= end.date ? sum + (day.points || 0) : sum;
+    }, 0);
+    if (total > bestWeek) bestWeek = total;
+  });
+
+  return {
+    accuracy: offered > 0 ? Math.round((earned / offered) * 100) : null,
+    perfect: measured > 0 ? perfect : null,
+    bestWeek: history.length ? bestWeek : null,
+    bestRun: history.length ? bestRun : null
+  };
+}
+
+function setStat(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+/** Shows a signed-in player's headline numbers, personal records and last 7 days. */
 async function openStats() {
   playClickSound();
   showScreen("screen-stats");
@@ -3269,9 +3429,22 @@ async function openStats() {
     return;
   }
 
-  let data = null;
+  // Blank the figures so a previous visit's numbers never flash up while
+  // the new ones load.
+  ["stats-total", "stats-rank", "stats-perfect", "stats-streak", "stats-accuracy",
+   "stats-longest", "stats-bestweek", "stats-bestrun"].forEach(function (id) { setStat(id, "…"); });
+  setStat("stats-perfect-of", "");
+
+  let data = null, ranked = [], maxima = {};
   try {
-    data = await withRetry(readMyAllTime, { timeoutSeconds: 6, label: "reading your stats" });
+    const loaded = await Promise.all([
+      withRetry(readMyAllTime, { timeoutSeconds: 6, label: "reading your stats" }),
+      readAllTime().catch(function () { return []; }),
+      readSheetMaxima()
+    ]);
+    data = loaded[0];
+    ranked = loaded[1];
+    maxima = loaded[2];
   } catch (err) {
     console.warn("SideQues — couldn't read your stats.", err);
   }
@@ -3286,14 +3459,29 @@ async function openStats() {
 
   body.hidden = false;
 
+  const stats = computePlayerStats(data, maxima);
+  const streak = liveStreak(data);
+  const dash = "—";
+
+  // Same order the leaderboard uses, so the rank here is the rank there.
+  ranked.sort(function (a, b) { return (b.total_points || 0) - (a.total_points || 0); });
+  const position = ranked.findIndex(function (row) { return row.id === state.authUser.uid; });
+
+  document.getElementById("stats-streakline").textContent = streakMessage(streak);
+  setStat("stats-total", data.total_points || 0);
+  setStat("stats-rank", position === -1 ? dash : "#" + (position + 1));
+  setStat("stats-perfect", stats.perfect === null ? dash : stats.perfect);
+  setStat("stats-perfect-of", "of " + (data.days_played || 0) + " played");
+  setStat("stats-streak", streak);
+
+  setStat("stats-accuracy", stats.accuracy === null ? dash : stats.accuracy + "%");
+  setStat("stats-longest", (data.longest_streak || 0) + " DAYS");
+  setStat("stats-bestweek", stats.bestWeek === null ? dash : stats.bestWeek + " PTS");
+  setStat("stats-bestrun", stats.bestRun === null ? dash : stats.bestRun);
+
   const week = weeklyFromHistory(data.history);
-  document.getElementById("stats-streakline").textContent = streakMessage(data.current_streak || 0);
-  document.getElementById("stats-streak").textContent = data.current_streak || 0;
-  document.getElementById("stats-longest").textContent = data.longest_streak || 0;
-  document.getElementById("stats-week-points").textContent = week.points;
-  document.getElementById("stats-week-games").textContent = week.games;
-  document.getElementById("stats-total").textContent = data.total_points || 0;
-  document.getElementById("stats-days").textContent = data.days_played || 0;
+  setStat("stats-week-points", week.points);
+  setStat("stats-week-games", week.games);
   renderStatsChart(data.history);
 }
 
@@ -3579,9 +3767,32 @@ async function refreshLiveNumbers() {
 
   const rows = await loadTodayRows();
 
-  if (countEl) countEl.textContent = rows.length;
-
+  // The leaderboard only ever lists signed-in players, so it's drawn first
+  // and the count follows once guests have been added in.
   renderTopThree(rows);
+  if (countEl) countEl.textContent = await playersTodayTotal(rows);
+}
+
+/**
+ * Everyone who has played today, signed in or not. The scores only hold
+ * signed-in players, so guests are added from today's anonymous run records.
+ * Works the same way as the admin page's ACTIVE USERS figure, so the two
+ * always agree: a signed-in player counts once whether they appear in the
+ * scores, the run records, or both, and the larger of the two is used.
+ * Falls back to the plain leaderboard count if the run records can't be read.
+ */
+async function playersTodayTotal(scoreRows) {
+  if (!firebase.ready) return scoreRows.length;
+  try {
+    const { collection, getDocs } = firebase.fns;
+    const snapshot = await getDocs(collection(firebase.db, "daily", todayKey(), "runs"));
+    let signedIn = 0, guests = 0;
+    snapshot.forEach(function (d) { if (d.data().signed_in) signedIn++; else guests++; });
+    return Math.max(signedIn, scoreRows.length) + guests;
+  } catch (err) {
+    console.warn("SideQues — couldn't count today's guests, showing signed-in players only.", err);
+    return scoreRows.length;
+  }
 }
 
 // Modules run after the page is parsed, but check anyway
