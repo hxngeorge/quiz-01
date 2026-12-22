@@ -71,7 +71,7 @@
 
     body {
       margin: 0;
-      padding: 26px 20px 60px;
+      padding: 24px 16px 60px;
       background: var(--bg);
       color: var(--ink);
       font-family: "Geist Pixel", ui-monospace, Menlo, monospace;
@@ -94,7 +94,9 @@
       line-height: 1.6;
     }
 
-    .wrap { max-width: 1000px; margin: 0 auto; }
+    /* Near-full width: this is a dashboard, and the tables and charts want
+       every pixel. The cap only stops lines running silly on an ultrawide. */
+    .wrap { max-width: 1800px; margin: 0 auto; }
     a { color: var(--accent); }
 
     code {
@@ -377,8 +379,268 @@
     .confirm-box p { color: var(--dim); margin: 0 0 20px; }
     .confirm-box .row { justify-content: flex-end; }
 
+    /* ---------- KPI row ---------- */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+    .kpi__label {
+      font-family: "Press Start 2P", monospace;
+      font-size: 8px;
+      letter-spacing: 0.5px;
+      color: var(--dim);
+      margin: 0 0 12px;
+      line-height: 1.6;
+    }
+    .kpi__value {
+      font-family: "Press Start 2P", monospace;
+      font-size: 22px;
+      line-height: 1.25;
+      color: var(--ink);
+      margin: 0;
+      word-break: break-word;
+    }
+    .kpi__value .unit { font-size: 12px; color: var(--dim); }
+    .kpi__foot { margin: 9px 0 0; font-size: 16px; color: var(--dim); }
+    .kpi__foot .up   { color: var(--ok-ink); }
+    .kpi__foot .down { color: var(--bad-ink); }
+
+    /* ---------- charts ---------- */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+      gap: 16px;
+    }
+    .chart-card {
+      border: 1px solid var(--line-soft);
+      border-radius: 10px;
+      background: var(--surface-2);
+      padding: 15px 16px;
+      min-width: 0;
+    }
+    .chart-title {
+      font-family: "Press Start 2P", monospace;
+      font-size: 8px;
+      letter-spacing: 0.5px;
+      color: var(--ink);
+      margin: 0 0 4px;
+      line-height: 1.6;
+    }
+    .chart-sub { font-size: 15px; color: var(--dim); margin: 0 0 14px; }
+    .chart-card svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .chart-empty { color: var(--dim); font-size: 16px; padding: 18px 0; }
+
+    /* bar/line colours, so the SVG stays free of hard-coded hex */
+    .ch-bar      { fill: var(--accent); }
+    .ch-bar--sub { fill: color-mix(in srgb, var(--accent) 30%, transparent); }
+    .ch-line     { fill: none; stroke: var(--accent); stroke-width: 2; }
+    .ch-dot      { fill: var(--accent); }
+    .ch-axis     { stroke: var(--line); stroke-width: 1; }
+    .ch-grid     { stroke: var(--line-soft); stroke-width: 1; }
+    .ch-label    { fill: var(--dim); font-family: "Press Start 2P", monospace; font-size: 6.5px; letter-spacing: 0.3px; }
+    .ch-val      { fill: var(--dim); font-family: "Press Start 2P", monospace; font-size: 6.5px; }
+    .seg--right   { fill: var(--ok-ink); }
+    .seg--partial { fill: var(--warn-ink); }
+    .seg--wrong   { fill: var(--bad-ink); }
+    .seg--none    { fill: var(--line); }
+
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+    .legend span { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--dim); }
+    .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    /* ---------- two-column body (table 2/3 · sheet 1/3) ---------- */
+    .cols {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    .cols > .card { margin-bottom: 0; }
+    @media (max-width: 1080px) {
+      .cols { grid-template-columns: 1fr; }
+      .kpi-row { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    /* ---------- filter chips ---------- */
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip {
+      font-family: "Press Start 2P", monospace;
+      font-size: 8px;
+      letter-spacing: 0.5px;
+      padding: 8px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--dim);
+      cursor: pointer;
+    }
+    .chip:hover:not(.is-on) { border-color: var(--accent); color: var(--accent); }
+    .chip.is-on {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+    .table-head-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    /* ---------- today's questions (right column) ---------- */
+    .q-list { display: flex; flex-direction: column; gap: 9px; margin-top: 4px; }
+    .q-open {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      font-family: "Press Start 2P", monospace;
+      font-size: 9px;
+      line-height: 1.6;
+      padding: 14px 15px;
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      background: var(--surface-2);
+      color: var(--ink);
+    }
+    .q-open:hover:not(:disabled) { color: var(--accent); }
+    .q-open .arrow { color: var(--dim); font-family: "Geist Pixel", monospace; font-size: 17px; }
+    .q-open:hover:not(:disabled) .arrow { color: var(--accent); }
+    .sheet-link-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+
+    /* ---------- question preview overlay (mimics the game screen) ------- */
+    .qp-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(0, 0, 0, 0.72);
+    }
+    .qp-overlay.is-active { display: flex; }
+    .qp-box {
+      width: min(96%, 620px);
+      max-height: 88vh;
+      overflow-y: auto;
+      border-radius: 14px;
+      border: 1px solid #2a2e36;
+      /* Fixed dark colours on purpose: this is a picture of the game screen,
+         which is always dark, so it must not follow the admin light theme. */
+      background: radial-gradient(ellipse at 50% 40%, #0f170f 0%, #080d08 60%, #040604 100%);
+      padding: 26px 26px 24px;
+      position: relative;
+    }
+    .qp-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      font-family: "Geist Pixel", monospace;
+      font-size: 17px;
+      padding: 7px 10px;
+      background: transparent;
+      border-color: #2a2e36;
+      color: #8a8f98;
+    }
+    .qp-close:hover { color: #39ff14; border-color: #39ff14; }
+    .qp-tag {
+      font-family: "Press Start 2P", monospace;
+      font-size: 8px;
+      color: #39ff14;
+      border: 1px solid #39ff14;
+      border-radius: 4px;
+      padding: 6px 8px;
+      display: inline-block;
+      margin-bottom: 16px;
+    }
+    .qp-q {
+      font-family: "Geist Pixel", ui-monospace, monospace;
+      font-size: 21px;
+      line-height: 1.45;
+      color: #f0f0f0;
+      margin: 0 0 16px;
+    }
+    .qp-img {
+      display: block;
+      max-width: 60%;
+      max-height: 230px;
+      margin: 0 auto 18px;
+      border: 2px solid #f0f0f0;
+      padding: 5px;
+      background: #040604;
+    }
+    .qp-clip { display: block; width: 100%; max-width: 420px; margin: 0 auto 18px; border: 1px solid #2a2e36; border-radius: 6px; }
+    iframe.qp-clip { aspect-ratio: 16 / 9; }
+    .qp-label {
+      font-family: "Press Start 2P", monospace;
+      font-size: 7px;
+      letter-spacing: 0.5px;
+      color: #6b6b6b;
+      margin: 0 0 8px;
+    }
+    /* The answer, drawn as the game draws its answer box */
+    .qp-field {
+      font-family: "Geist Pixel", ui-monospace, monospace;
+      font-size: 21px;
+      color: #39ff14;
+      border: 2px solid #39ff14;
+      border-radius: 4px;
+      padding: 11px 14px;
+      margin-bottom: 9px;
+      background: rgba(57, 255, 20, 0.04);
+      word-break: break-word;
+    }
+    .qp-alt { font-size: 15px; color: #6b6b6b; margin: 0 0 14px; }
+    .qp-part-label {
+      font-family: "Press Start 2P", monospace;
+      font-size: 7px;
+      color: #6b6b6b;
+      margin: 0 0 6px;
+    }
+    /* Multiple choice, as the player sees the options */
+    .qp-opt {
+      font-family: "Geist Pixel", ui-monospace, monospace;
+      font-size: 19px;
+      color: #f0f0f0;
+      border: 2px solid #2a2e36;
+      border-radius: 4px;
+      padding: 10px 13px;
+      margin-bottom: 8px;
+      display: flex;
+      gap: 10px;
+    }
+    .qp-opt .letter { color: #6b6b6b; font-family: "Press Start 2P", monospace; font-size: 9px; padding-top: 3px; }
+    .qp-opt.is-correct { border-color: #39ff14; color: #39ff14; background: rgba(57, 255, 20, 0.07); }
+    .qp-opt.is-correct .letter { color: #39ff14; }
+    .qp-note { font-size: 15px; color: #6b6b6b; margin: 16px 0 0; }
+    .qp-foot {
+      margin: 18px 0 0;
+      padding-top: 14px;
+      border-top: 1px solid #2a2e36;
+      font-size: 15px;
+      color: #6b6b6b;
+    }
+
     @media (max-width: 560px) {
-      body { padding: 18px 13px 44px; }
+      body { padding: 18px 12px 44px; }
+      .kpi-row { grid-template-columns: 1fr; }
+      .kpi__value { font-size: 18px; }
       .card { padding: 16px 15px; }
       .masthead { gap: 12px; }
       .q-detail img { max-width: 100%; }
@@ -426,83 +688,123 @@
       </div>
     </div>
 
-    <!-- ---------- 1. GOOGLE SHEET ---------- -->
+    <!-- ---------- 1. THE FOUR NUMBERS ---------- -->
+    <div class="kpi-row" id="kpi-row">
+      <div class="kpi">
+        <p class="kpi__label">TOTAL PLAYERS EVER</p>
+        <p class="kpi__value" id="kpi-total">—</p>
+        <p class="kpi__foot" id="kpi-total-foot">&nbsp;</p>
+      </div>
+      <div class="kpi">
+        <p class="kpi__label">PLAYERS TODAY</p>
+        <p class="kpi__value" id="kpi-today">—</p>
+        <p class="kpi__foot" id="kpi-today-foot">&nbsp;</p>
+      </div>
+      <div class="kpi">
+        <p class="kpi__label">AVG SCORE TODAY</p>
+        <p class="kpi__value" id="kpi-score">—</p>
+        <p class="kpi__foot" id="kpi-score-foot">&nbsp;</p>
+      </div>
+      <div class="kpi">
+        <p class="kpi__label">MEDIAN FINISH TIME</p>
+        <p class="kpi__value" id="kpi-time">—</p>
+        <p class="kpi__foot" id="kpi-time-foot">&nbsp;</p>
+      </div>
+    </div>
+
+    <!-- ---------- 2. ANALYTICS ---------- -->
     <section class="card">
       <div class="card-head">
-        <h2 class="section-title pixel">GOOGLE SHEET</h2>
-        <button id="btn-refetch" class="pixel">↻ FETCH TODAY'S QUESTIONS</button>
+        <h2 class="section-title pixel">ANALYTICS</h2>
+        <div class="chips" id="range-chips">
+          <button class="chip is-on" data-range="14">14 DAYS</button>
+          <button class="chip" data-range="30">30 DAYS</button>
+          <button class="chip" data-range="60">ALL</button>
+        </div>
       </div>
 
-      <div id="sheet-unconfigured" class="banner banner--warn" hidden>
-        No Sheet ID is set yet. Add <code>SHEET_ID</code> in <code>firebase-config.js</code>,
-        then reload this page. Until then, the game plays its three built-in sample questions.
-      </div>
+      <div id="analytics-unavailable" class="banner banner--warn" hidden></div>
 
-      <div id="sheet-configured" hidden>
-        <div class="row" style="margin-bottom:16px; align-items:flex-end">
-          <div style="flex:1; min-width:240px">
-            <label class="field-label" for="sheet-id-display">SHEET ID — SET IN FIREBASE-CONFIG.JS</label>
-            <input type="text" id="sheet-id-display" readonly class="mono">
-          </div>
-          <a id="sheet-open-link" href="#" target="_blank" rel="noopener">Open this sheet ↗</a>
+      <div class="charts-grid" id="charts-grid">
+        <div class="chart-card">
+          <p class="chart-title">PLAYERS PER DAY</p>
+          <p class="chart-sub">How many people finished the quiz each day.</p>
+          <div id="chart-players"><p class="chart-empty">Loading…</p></div>
         </div>
 
-        <div id="sheet-status"></div>
+        <div class="chart-card">
+          <p class="chart-title">DIFFICULTY TREND</p>
+          <p class="chart-sub">Average score as a share of the points on offer that day. Low means a hard day.</p>
+          <div id="chart-difficulty"><p class="chart-empty">Loading…</p></div>
+        </div>
 
-        <div id="sheet-rows-wrap" hidden>
-          <p class="muted">Yesterday, today and tomorrow only — the Sheet itself is the full calendar.</p>
+        <div class="chart-card">
+          <p class="chart-title">TODAY&rsquo;S SCORE SPREAD</p>
+          <p class="chart-sub">How today&rsquo;s players did overall, then question by question.</p>
+          <div id="chart-spread"><p class="chart-empty">Loading…</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- 3. LEADERBOARD (2/3) + TODAY'S SHEET (1/3) ---------- -->
+    <div class="cols">
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="section-title pixel">LEADERBOARD</h2>
+          <div class="row">
+            <button id="btn-export" class="pixel">&darr; EXPORT CSV</button>
+            <button id="btn-reset" class="danger pixel">RESET TODAY</button>
+          </div>
+        </div>
+
+        <div class="table-head-row">
+          <div class="chips" id="board-chips">
+            <button class="chip is-on" data-board="today">TODAY</button>
+            <button class="chip" data-board="alltime">ALL-TIME TOTALS</button>
+          </div>
+        </div>
+
+        <div id="firebase-unconfigured" class="banner banner--warn" hidden>
+          Firebase isn&rsquo;t set up yet. Add your project&rsquo;s details under <code>FIREBASE_CONFIG</code> in
+          <code>firebase-config.js</code>, then reload this page.
+        </div>
+
+        <div id="board-wrap" hidden>
           <div class="table-scroll">
             <table>
-              <thead>
-                <tr><th>DATE</th><th>STATUS</th><th>Q1</th><th>Q2</th><th>Q3</th><th>CHECK</th></tr>
-              </thead>
-              <tbody id="sheet-rows"></tbody>
+              <thead id="board-head"></thead>
+              <tbody id="board-rows"></tbody>
             </table>
           </div>
-
-          <p class="preview-label">▚ PREVIEW — WHAT PLAYERS WILL SEE</p>
-          <div id="sheet-detail"></div>
+          <p class="muted" id="board-empty" style="margin-top:12px" hidden></p>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- ---------- 2. LEADERBOARD ---------- -->
-    <section class="card">
-      <div class="card-head">
-        <h2 class="section-title pixel">TODAY'S LEADERBOARD</h2>
-        <div class="row">
-          <button id="btn-export" class="pixel">↓ EXPORT CSV</button>
-          <button id="btn-reset" class="danger pixel">RESET TODAY</button>
+      <section class="card">
+        <div class="card-head">
+          <h2 class="section-title pixel">GOOGLE SHEET</h2>
+          <button id="btn-refetch" class="pixel tiny">&#8635; REFRESH</button>
         </div>
-      </div>
-      <p class="note">Resetting clears today's scores only — it never changes anyone's all-time total.</p>
 
-      <div id="firebase-unconfigured" class="banner banner--warn" hidden>
-        Firebase isn't set up yet. Add your project's details under <code>FIREBASE_CONFIG</code> in
-        <code>firebase-config.js</code>, then reload this page.
-      </div>
-
-      <div id="board-wrap" hidden>
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th>#</th><th>NAME</th><th class="num">POINTS</th><th class="num">TIME</th><th></th></tr></thead>
-            <tbody id="today-rows"></tbody>
-          </table>
+        <div id="sheet-unconfigured" class="banner banner--warn" hidden>
+          No Sheet ID is set yet. Add <code>SHEET_ID</code> in <code>firebase-config.js</code>,
+          then reload this page. Until then, the game plays its three built-in sample questions.
         </div>
-        <p class="muted" id="today-empty" style="margin-top:12px" hidden>Nobody has played today yet.</p>
-      </div>
 
-      <p class="preview-label">▚ ALL-TIME TOTALS</p>
-      <div id="alltime-wrap" hidden>
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th>NAME</th><th class="num">TOTAL POINTS</th><th class="num">DAYS PLAYED</th><th></th></tr></thead>
-            <tbody id="alltime-rows"></tbody>
-          </table>
+        <div id="sheet-configured" hidden>
+          <div class="sheet-link-row">
+            <a id="sheet-open-link" href="#" target="_blank" rel="noopener">Open the sheet &#8599;</a>
+          </div>
+
+          <div id="sheet-status"></div>
+
+          <p class="preview-label" style="margin-top:4px">&#9622; LIVE TODAY &mdash; TAP TO PREVIEW</p>
+          <div class="q-list" id="today-questions"></div>
+          <p class="muted" id="tomorrow-note" style="margin-top:14px; font-size:15px"></p>
         </div>
-        <p class="muted" id="alltime-empty" style="margin-top:12px" hidden>No all-time scores yet.</p>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <!-- ---------- 3. REFERENCE (deliberately quieter) ---------- -->
     <section class="card card--quiet">
@@ -552,8 +854,17 @@
     </div>
   </div>
 
+  <!-- Question preview — deliberately styled like the game screen, not like
+       this admin page, so what you see here is what players will see. -->
+  <div class="qp-overlay" id="qpreview-overlay">
+    <div class="qp-box" role="dialog" aria-modal="true" aria-label="Question preview">
+      <button class="qp-close" id="qpreview-close" aria-label="Close preview">&#10005;</button>
+      <div id="qpreview-body"></div>
+    </div>
+  </div>
+
   <script src="firebase-config.js"></script>
-  <script src="app.js?v=20261222c"></script>
-  <script src="admin.js?v=20261222c"></script>
+  <script src="app.js?v=20261222d"></script>
+  <script src="admin.js?v=20261222d"></script>
 </body>
 </html>
