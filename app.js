@@ -37,6 +37,7 @@ const KEY_SCORE  = "quizScore_";    // + today's date
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;   // the quiz day runs on India time
 const KEY_INFO_SEEN = "quizInfoSeen";   // has this device ever closed the "how to play" popup
 const KEY_HAS_ACCOUNT = "quizSignedIn"; // has anyone ever signed in on this device (see ensureAuth)
+const KEY_DEVICE_ID = "quizDeviceId";   // a random, anonymous id — see RUN TRACKING
 
 
 /* =========================================================================
@@ -1256,6 +1257,7 @@ async function claimGuestScoreIfAny(user) {
       }
     }
     markScoreClaimed();
+    markRunSignedIn();   // they're a signed-in player now, not a guest
 
     if (onResults) {
       state.playerName = entry.name;
@@ -1289,6 +1291,91 @@ function unclaimedLocalEntry() {
 function markScoreClaimed() {
   const saved = savedScoreToday();
   if (saved) storageSet(KEY_SCORE + todayKey(), JSON.stringify(Object.assign({}, saved, { claimed: true })));
+}
+
+/**
+ * A random id for this browser. It is not a login and says nothing about
+ * who is holding the phone — it exists only so one run is counted once
+ * rather than once per reload.
+ */
+function deviceId() {
+  let id = storageGet(KEY_DEVICE_ID);
+  if (!id) {
+    id = "g-" + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+    storageSet(KEY_DEVICE_ID, id);
+  }
+  return id;
+}
+
+/* -------------------------------------------------------------------------
+   RUN TRACKING
+   One anonymous record per device per day, covering the whole run: when it
+   started, how far it got, and how it ended. No name, no account id, no IP
+   — a signed-in player's identity lives in `scores`, and nothing here can
+   be tied back to a person or put anybody on a leaderboard.
+
+   It exists so the admin page can answer questions a scoreboard can't:
+   how many people started versus finished, where they gave up, how long
+   it took. Every write below is fire-and-forget — the player's run must
+   never wait on, or be broken by, a statistic.
+   ------------------------------------------------------------------------- */
+
+function runRef() {
+  const { doc } = firebase.fns;
+  return doc(firebase.db, "daily", todayKey(), "runs", deviceId());
+}
+
+/** Someone pressed START. */
+function recordRunStart() {
+  if (!firebase.ready) return;
+  const { setDoc, serverTimestamp } = firebase.fns;
+  setDoc(runRef(), {
+    started_at: serverTimestamp(),
+    signed_in: Boolean(state.authUser),
+    answered: 0,
+    completed: false
+  }).catch(function (err) {
+    console.warn("SideQues — couldn't note the start of the run.", err);
+  });
+}
+
+/** They answered a question. Lets the admin see where people drop out. */
+function recordRunProgress(answered) {
+  if (!firebase.ready) return;
+  const { updateDoc } = firebase.fns;
+  updateDoc(runRef(), { answered: answered }).catch(function () {
+    // Silent: a missing start record (rules, offline, cleared storage)
+    // shouldn't fill the player's console with noise mid-quiz.
+  });
+}
+
+/** They reached the results screen. */
+function recordRunFinish(entry) {
+  if (!firebase.ready) return;
+  const { updateDoc } = firebase.fns;
+  const update = {
+    completed: true,
+    signed_in: Boolean(state.authUser),
+    answered: Array.isArray(entry.outcomes) ? entry.outcomes.length : 0,
+    points: entry.points,
+    time_seconds: entry.time_seconds,
+    time_display: entry.time_display
+  };
+  if (Array.isArray(entry.outcomes) && entry.outcomes.length) update.outcomes = entry.outcomes;
+  updateDoc(runRef(), update).catch(function (err) {
+    console.warn("SideQues — couldn't note the end of the run.", err);
+  });
+}
+
+/**
+ * A guest who signed in afterwards. Flips the flag so they're counted as a
+ * signed-in player rather than a guest — their score now lives in `scores`
+ * like everyone else's.
+ */
+function markRunSignedIn() {
+  if (!firebase.ready) return;
+  const { updateDoc } = firebase.fns;
+  updateDoc(runRef(), { signed_in: true }).catch(function () {});
 }
 
 async function signOutOfGoogle() {
@@ -1622,6 +1709,9 @@ async function startQuiz() {
     state.points = 0;
     state.elapsed = 0;
     state.outcomes = [];
+
+    // A draft preview is a rehearsal and must not reach the statistics.
+    if (state.quizMode !== "preview") recordRunStart();
 
     // Dims the decorative corner icons while a quiz is in progress
     document.getElementById("crt").classList.add("is-playing");
@@ -2298,6 +2388,7 @@ function finishQuestion(outcome, earned, missed) {
 
   state.points += earned;
   state.outcomes.push(outcome);
+  if (state.quizMode !== "preview") recordRunProgress(state.outcomes.length);
 
   if (outcome === "right") {
     showCorrectScreen(earned, isLastQuestion);
@@ -2437,8 +2528,11 @@ async function showResults() {
   } else if (!firebase.ready) {
     saveTodayEntry(state.myEntry);     // sample list, when there's no database at all
   }
-  // A signed-out guest, with a real database available, saves nothing —
-  // their run only ever lived on this screen.
+  // A signed-out guest still saves no score — their run only ever lives on
+  // this screen, and they stay off every leaderboard until they sign in.
+  // The anonymous run record is kept for everyone either way, so the
+  // analytics describe the whole room rather than half of it.
+  recordRunFinish(state.myEntry);
 
   const rows = await loadTodayRows();
   document.getElementById("result-rank").textContent = rankIn(rows, state.myEntry);
