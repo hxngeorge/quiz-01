@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Geist+Pixel&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=20261222f">
+  <link rel="stylesheet" href="style.css?v=20261222h">
 </head>
 <body data-page="player">
   <main class="page">
@@ -370,6 +370,39 @@
                   <p class="stats-streakline" id="stats-streakline">—</p>
 
                   <div id="stats-body">
+                    <!-- The four numbers that matter, large. -->
+                    <div class="kpi-grid">
+                      <div class="kpi-tile">
+                        <span class="kpi-tile__label">ALL-TIME POINTS</span>
+                        <b class="kpi-tile__value" id="stats-total">…</b>
+                      </div>
+                      <div class="kpi-tile">
+                        <span class="kpi-tile__label">LEADERBOARD RANK</span>
+                        <b class="kpi-tile__value" id="stats-rank">…</b>
+                      </div>
+                      <div class="kpi-tile">
+                        <span class="kpi-tile__label">PERFECT QUIZZES</span>
+                        <b class="kpi-tile__value" id="stats-perfect">…</b>
+                        <span class="kpi-tile__note" id="stats-perfect-of"></span>
+                      </div>
+                      <div class="kpi-tile">
+                        <span class="kpi-tile__label">CURRENT STREAK</span>
+                        <b class="kpi-tile__value" id="stats-streak">…</b>
+                        <span class="kpi-tile__note">DAYS</span>
+                      </div>
+                    </div>
+
+                    <!-- Personal bests, as a plain list under the numbers. -->
+                    <div class="frame">
+                      <span class="tag">PERSONAL RECORDS <b>&gt;&gt;</b></span>
+                      <ul class="record-list">
+                        <li><span>OVERALL ACCURACY</span><b id="stats-accuracy">…</b></li>
+                        <li><span>LONGEST STREAK</span><b id="stats-longest">…</b></li>
+                        <li><span>BEST WEEKLY SCORE</span><b id="stats-bestweek">…</b></li>
+                        <li><span>MOST CONSECUTIVE CORRECT</span><b id="stats-bestrun">…</b></li>
+                      </ul>
+                    </div>
+
                     <!-- The week as a picture, with its own totals under it,
                          so the chart and the numbers it describes read as one. -->
                     <div class="frame chart">
@@ -378,31 +411,6 @@
                       <p class="chart__foot">
                         <b id="stats-week-points">0</b> PTS · <b id="stats-week-games">0</b>/7 DAYS
                       </p>
-                    </div>
-
-                    <!-- Four compact tiles rather than four full-width rows:
-                         less text to wade through, and half the height. -->
-                    <div class="frame">
-                      <span class="tag">ALL TIME <b>&gt;&gt;</b></span>
-
-                      <dl class="stat-grid">
-                        <div class="stat">
-                          <dt>CURRENT STREAK</dt>
-                          <dd><b id="stats-streak">0</b> DAYS</dd>
-                        </div>
-                        <div class="stat">
-                          <dt>LONGEST STREAK</dt>
-                          <dd><b id="stats-longest">0</b> DAYS</dd>
-                        </div>
-                        <div class="stat">
-                          <dt>TOTAL POINTS</dt>
-                          <dd><b id="stats-total">0</b> PTS</dd>
-                        </div>
-                        <div class="stat">
-                          <dt>DAYS PLAYED</dt>
-                          <dd><b id="stats-days">0</b></dd>
-                        </div>
-                      </dl>
                     </div>
                   </div>
 
@@ -548,6 +556,6 @@
   <!-- Your settings first, then the game. Both are ordinary scripts (not
        modules) so the page also works when opened straight from the folder. -->
   <script src="firebase-config.js"></script>
-  <script src="app.js?v=20261222f" onerror="bootFailed()"></script>
+  <script src="app.js?v=20261222h" onerror="bootFailed()"></script>
 </body>
 </html>
