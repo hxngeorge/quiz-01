@@ -380,15 +380,17 @@
     .confirm-box .row { justify-content: flex-end; }
 
     /* ---------- KPI row ---------- */
-    /* ---------- tabs ---------- */
-    .tabs {
+    /* ---------- tabs + day selector: one row, one rule beneath ---------- */
+    .nav-row {
       display: flex;
-      justify-content: center;
-      gap: 6px;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px 20px;
+      flex-wrap: wrap;
       margin: 4px 0 22px;
       border-bottom: 1px solid var(--line);
-      padding-bottom: 0;
     }
+    .tabs { display: flex; gap: 6px; }
     .tab {
       font-family: "Press Start 2P", monospace;
       font-size: 10px;
@@ -398,6 +400,7 @@
       border: 0;
       border-bottom: 2px solid transparent;
       padding: 10px 20px 12px;
+      margin-bottom: -1px;
       cursor: pointer;
       transition: color 140ms, border-color 140ms;
     }
@@ -432,9 +435,9 @@
     .day-bar {
       display: flex;
       align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin: 0 0 20px;
+      gap: 12px;
+      flex-wrap: nowrap;
+      margin: 0 0 8px;
     }
     .day-bar__label {
       font-family: "Press Start 2P", monospace;
@@ -445,7 +448,6 @@
 
     /* A plain select, restyled rather than rebuilt — it keeps the keyboard
        and screen-reader behaviour a custom menu would have to re-earn. */
-    .day-bar__note { margin: 0; font-size: 15px; color: var(--dim); }
     .day-select__wrap { position: relative; display: inline-flex; }
     .day-select {
       appearance: none;
@@ -495,10 +497,12 @@
     /* The signed-in / guest split, kept quiet beside the headline number. */
     .kpi__split {
       font-family: inherit;
-      font-size: 11px;
+      display: block;
+      margin-top: 8px;
+      font-size: 12px;
+      line-height: 1.4;
       color: var(--dim);
-      white-space: nowrap;
-      margin-left: 2px;
+      white-space: normal;
     }
     .kpi__foot { margin: 9px 0 0; font-size: 16px; color: var(--dim); }
     .kpi__foot .up   { color: var(--ok-ink); }
@@ -557,6 +561,7 @@
       gap: 18px;
       align-items: start;
     }
+    .cols { margin-bottom: 18px; }
     .cols > .card { margin-bottom: 0; }
     @media (max-width: 1080px) {
       .cols { grid-template-columns: 1fr; }
@@ -782,20 +787,22 @@
     </div>
 
     <!-- ---------- 0. TABS + WHICH DAY ---------- -->
-    <nav class="tabs" role="tablist" aria-label="Admin sections">
-      <button class="tab is-on" id="tab-analytics" role="tab"
-              aria-selected="true" aria-controls="view-analytics">ANALYTICS</button>
-      <button class="tab" id="tab-leaderboard" role="tab"
-              aria-selected="false" aria-controls="view-leaderboard">LEADERBOARD</button>
-    </nav>
+    <div class="nav-row">
+      <nav class="tabs" role="tablist" aria-label="Admin sections">
+        <button class="tab is-on" id="tab-analytics" role="tab"
+                aria-selected="true" aria-controls="view-analytics">ANALYTICS</button>
+        <button class="tab" id="tab-leaderboard" role="tab"
+                aria-selected="false" aria-controls="view-leaderboard">LEADERBOARD</button>
+      </nav>
 
-    <div class="day-bar">
-      <label class="day-bar__label" for="day-select">SHOWING</label>
-      <div class="day-select__wrap">
-        <select class="day-select" id="day-select"></select>
-        <span class="day-select__arrow" aria-hidden="true">&#9662;</span>
+      <div class="day-bar">
+        <label class="day-bar__label" for="day-select">SHOWING</label>
+        <div class="day-select__wrap">
+          <select class="day-select" id="day-select"
+                  title="Day-by-day figures on both tabs follow this"></select>
+          <span class="day-select__arrow" aria-hidden="true">&#9662;</span>
+        </div>
       </div>
-      <p class="day-bar__note" id="day-note">Day-by-day figures below follow this.</p>
     </div>
 
     <!-- ===================== ANALYTICS TAB ===================== -->
