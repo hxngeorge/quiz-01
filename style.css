@@ -1720,13 +1720,28 @@ ol {
 }
 
 /* --- Stats screen --- */
-/* Two stacked panels, with room for the tag that overhangs the second one */
+/* One gap between every section. A section that opens with an overhanging
+   tag (the frames) gets half a tag's height of extra room above it, because
+   the tag hangs over its own top edge into that gap — without this the
+   frames sat almost touching the section above them. */
+#screen-stats .stack {
+  --stats-gap: clamp(14px, calc(2.2 * var(--cqi)), 26px);
+  /* half the tag: its font size x ~1.2 line height, plus 8px padding top/bottom, halved */
+  --tag-half: calc(clamp(8px, calc(1 * var(--cqi)), 13px) * 0.6 + 8px);
+  gap: var(--stats-gap);
+}
 #stats-body {
   display: flex;
   flex-direction: column;
-  gap: clamp(14px, calc(2.4 * var(--cqi)), 30px);
+  gap: var(--stats-gap);
   width: 100%;
 }
+#stats-body > .frame { margin-top: var(--tag-half); }
+
+/* On a phone the stats are now a full screen of content, and the info and
+   sound buttons float over the top corner of the glass. Without this the
+   banner started level with them and ran underneath. */
+:where(.crt[data-cw~="max700"]) #screen-stats { padding-top: 42px; }
 
 /* Last 7 days, drawn as stacked LED segments rather than flat bars */
 .chart {
@@ -1798,28 +1813,78 @@ ol {
 .chart__col--today .chart__value {
   color: var(--pink);
 }
-/* Four stat tiles, two per row */
-.stat-grid {
+/* The four headline numbers: large, two per row */
+.kpi-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: clamp(10px, calc(1.8 * var(--cqi)), 20px) clamp(12px, calc(2.4 * var(--cqi)), 28px);
+  gap: clamp(10px, calc(1.8 * var(--cqi)), 18px);
+  width: 100%;
+}
+.kpi-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: clamp(12px, calc(1.8 * var(--cqi)), 20px);
+  background: #060906;
+  border: 2px solid var(--white);
   text-align: left;
 }
-.stat dt {
+.kpi-tile__label {
   font-family: var(--font-pixel);
   font-size: clamp(7px, calc(0.95 * var(--cqi)), 11px);
   letter-spacing: 1px;
+  line-height: 1.5;
   color: var(--dim);
 }
-.stat dd {
-  margin-top: 4px;
+.kpi-tile__value {
+  font-family: var(--font-pixel);
+  font-weight: normal;
+  font-size: clamp(22px, calc(3.8 * var(--cqi)), 42px);
+  line-height: 1.1;
+  color: var(--green);
+  text-shadow: var(--glow-green);
+  overflow-wrap: anywhere;
+}
+/* Fine print under a number: "of 12 played", "DAYS" */
+.kpi-tile__note {
+  min-height: 1em;
+  font-size: clamp(12px, calc(1.3 * var(--cqi)), 16px);
+  letter-spacing: 1px;
+  color: var(--dim);
+}
+
+/* Personal records: one line each, label left and figure right */
+.record-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+.record-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: clamp(9px, calc(1.4 * var(--cqi)), 14px) 0;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.16);
+}
+.record-list li:last-child { border-bottom: 0; padding-bottom: 2px; }
+.record-list span {
+  font-family: var(--font-pixel);
+  font-size: clamp(7px, calc(0.95 * var(--cqi)), 11px);
+  letter-spacing: 1px;
+  line-height: 1.6;
+  color: var(--dim);
+}
+.record-list b {
+  flex: none;
+  font-weight: normal;
   font-size: clamp(16px, calc(2 * var(--cqi)), 24px);
   letter-spacing: 1px;
   color: var(--white);
-}
-.stat dd b {
-  font-weight: normal;
-  color: var(--green);
 }
 
 .chart__foot {
@@ -1983,13 +2048,14 @@ ol {
   text-align: center;
   color: var(--dim);
 }
-/* The podium, picked out in colour instead of medal emoji */
-.table td.rank[data-rank="1"] {
+/* The top three rows are green all the way across; the signed-in player's
+   own row is pink, and wins when the two coincide. */
+.table .is-top3 td {
   color: var(--green);
+}
+.table .is-top3 td.rank {
   text-shadow: var(--glow-green);
 }
-.table td.rank[data-rank="2"] { color: var(--white); }
-.table td.rank[data-rank="3"] { color: var(--pink); }
 .table td:nth-child(2) {
   text-transform: uppercase;      /* names look the same however they're typed */
 }
@@ -2002,11 +2068,12 @@ ol {
   white-space: nowrap;
   padding-left: 14px;
 }
-.table .is-me td {
-  color: var(--green);
+.table .is-me td,
+.table .is-me td.rank {
+  color: var(--pink);
 }
 .table .is-me td.rank {
-  color: var(--green);
+  text-shadow: var(--glow-pink);
 }
 
 #screen-leaderboard.is-active .banner { animation: rise-in 220ms ease-out both; }
@@ -2097,24 +2164,23 @@ ol {
 .top3__row + .top3__row {
   border-top: 1px dashed rgba(240, 240, 240, 0.18);
 }
-/* Same podium colours as the full table's rank column */
+/* Same colours as the full leaderboard: the top three in green, and the
+   signed-in player's own row in pink (which wins if they're one of them). */
 .top3__rank {
   text-align: center;
-  color: var(--dim);
 }
-.top3__rank[data-rank="1"] {
-  color: var(--green);
-  text-shadow: var(--glow-green);
-}
-.top3__rank[data-rank="2"] { color: var(--white); }
-.top3__rank[data-rank="3"] { color: var(--pink); }
+.top3__row.is-top3 { color: var(--green); }
+.top3__row.is-top3 .top3__rank { text-shadow: var(--glow-green); }
+.top3__row.is-me { color: var(--pink); }
+.top3__row.is-me .top3__rank { text-shadow: var(--glow-pink); }
 .top3__name {
+  text-transform: uppercase;      /* same as the full leaderboard, however the name was typed */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .top3__pts {
-  color: var(--green);
+  color: inherit;
 }
 .top3__empty {
   font-size: 20px;
@@ -2146,9 +2212,6 @@ ol {
   text-overflow: ellipsis;
   max-width: 1px;
   width: 100%;
-}
-.table .is-me td {
-  color: var(--green);
 }
 
 
