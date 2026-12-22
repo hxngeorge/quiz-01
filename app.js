@@ -1173,11 +1173,10 @@ function ensureAuth() {
     });
 
     // A player who came back from the full-page sign-in in signInWithGoogle()
-    // still needs today's guest run attached to their account.
-    try {
-      const redirected = await authLib.getRedirectResult(firebase.auth);
-      if (redirected && redirected.user) await claimGuestScoreIfAny(redirected.user);
-    } catch (err) { /* nothing waiting to be claimed */ }
+    // still needs today's guest run attached to their account. This is NOT
+    // waited for: it can take a second or two, and anything pressing SIGN IN
+    // in the meantime must not be held up behind it (see signInWithGoogle).
+    finishRedirectSignIn(authLib);
   })().catch(function (err) {
     console.warn("SideQues — couldn't load sign-in.", err);
     authLoading = null;          // so pressing the button again can retry
@@ -1186,12 +1185,61 @@ function ensureAuth() {
   return authLoading;
 }
 
-/** Google sign-in. A no-op if Firebase never connected. */
+/** Picks up a sign-in that finished on a full-page redirect and saves the guest run. */
+async function finishRedirectSignIn(authLib) {
+  try {
+    const redirected = await authLib.getRedirectResult(firebase.auth);
+    if (redirected && redirected.user) await claimGuestScoreIfAny(redirected.user);
+  } catch (err) { /* nothing waiting to be claimed */ }
+}
+
+/** Is the sign-in code loaded, so a tap can open Google's window straight away? */
+function authIsReady() {
+  return Boolean(firebase.authFns && firebase.auth);
+}
+
+const SIGN_IN_BUTTONS = ["btn-signin", "btn-results-signin", "btn-played-signin"];
+
+/** While the sign-in code arrives, the buttons say so rather than doing nothing. */
+function holdSignInButtons() {
+  SIGN_IN_BUTTONS.forEach(function (id) {
+    const btn = document.getElementById(id);
+    if (!btn || btn.dataset.label) return;
+    btn.dataset.label = btn.textContent;
+    btn.textContent = "… ONE MOMENT";
+    btn.disabled = true;
+  });
+}
+function releaseSignInButtons() {
+  SIGN_IN_BUTTONS.forEach(function (id) {
+    const btn = document.getElementById(id);
+    if (!btn || !btn.dataset.label) return;
+    btn.textContent = btn.dataset.label;
+    delete btn.dataset.label;
+    btn.disabled = false;
+  });
+}
+
+/**
+ * Google sign-in. A no-op if Firebase never connected.
+ *
+ * Google's sign-in window has to open in the very moment of the tap —
+ * phones (Safari above all) refuse any window opened after a wait, and the
+ * fallback of sending the whole page to Google and back is far less
+ * reliable. So nothing here is awaited before signInWithPopup: if the
+ * sign-in code hasn't arrived yet, the buttons say so and the player taps
+ * again, which then opens the window instantly. The code is fetched ahead
+ * of time (warmUpAuth, and when a guest reaches the results) so that
+ * almost never happens.
+ */
 async function signInWithGoogle() {
   if (!firebase.ready) return;
 
-  await ensureAuth();            // usually already done — see prefetchAuth()
-  if (!firebase.authFns) return;
+  if (!authIsReady()) {
+    holdSignInButtons();
+    ensureAuth().then(releaseSignInButtons, releaseSignInButtons);
+    return;
+  }
 
   const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = firebase.authFns;
   try {
@@ -1202,14 +1250,47 @@ async function signInWithGoogle() {
     // browser can treat the popup as unrequested and block it. Sending the
     // player to Google in this same tab always works.
     if (err.code === "auth/popup-blocked") {
+      // Marks this device as one that's signing in, so on the way back the
+      // page picks the result up straight away instead of after a pause.
+      storageSet(KEY_HAS_ACCOUNT, "true");
       await signInWithRedirect(firebase.auth, new GoogleAuthProvider());
       return;
     }
     // Closing the popup isn't an error worth warning about
     if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request") {
       console.warn("SideQues — sign-in didn't complete.", err);
+      // Say so, rather than leaving the player tapping a button that does nothing.
+      flashSignInProblem();
     }
   }
+}
+
+/** For a few seconds the sign-in buttons say it didn't work, then go back. */
+function flashSignInProblem() {
+  SIGN_IN_BUTTONS.forEach(function (id) {
+    const btn = document.getElementById(id);
+    if (!btn || btn.dataset.label) return;
+    btn.dataset.label = btn.textContent;
+    btn.textContent = "✕ COULDN'T SIGN IN — TAP TO RETRY";
+  });
+  setTimeout(releaseSignInButtons, 3500);
+}
+
+/**
+ * Loads the sign-in code quietly once the opening screen is up, so it's
+ * already there when someone taps SIGN IN. Skipped on a device that has
+ * signed in before (already loaded at start-up), and skipped if the player
+ * has already moved on to the quiz — a guest gets it when their results
+ * appear instead, which is when they actually need it.
+ */
+function warmUpAuth() {
+  if (authLoading || !firebase.ready || storageGet(KEY_HAS_ACCOUNT) === "true") return;
+  const run = function () {
+    const onFront = document.getElementById("screen-onboarding").classList.contains("is-active");
+    if (onFront) ensureAuth();
+  };
+  if ("requestIdleCallback" in window) requestIdleCallback(run, { timeout: 4000 });
+  else setTimeout(run, 2500);
 }
 
 /**
@@ -2525,6 +2606,8 @@ async function showResults() {
   document.getElementById("results-guest-cta").hidden =
     isPreview || Boolean(state.authUser) || !firebase.ready;
   document.getElementById("results-guest-saved").hidden = true;
+  // This is exactly when a guest may reach for SIGN IN, so have it ready.
+  if (!document.getElementById("results-guest-cta").hidden) ensureAuth();
   renderReview(document.getElementById("review-results"), "review-results");
 
   showScreen("screen-results");
@@ -3738,6 +3821,7 @@ async function init() {
     refreshLiveNumbers();  // swaps the placeholders for the real numbers
     showSignedInState();
     refreshPlayedState();
+    warmUpAuth();
   });
 
   // First time this device has ever loaded the game: show how-to-play
