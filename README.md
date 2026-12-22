@@ -1,5 +1,5 @@
 SideQues
-A daily multiplayer quiz you share with a friend group. Everyone answers the same three questions, the fastest correct answers win, and a live leaderboard tracks today's winner and everyone's all-time total.
+A daily multiplayer quiz you share with a friend group. Everyone answers the same five questions, the fastest correct answers win, and a live leaderboard tracks today's winner and everyone's all-time total.
 
 Pure HTML, CSS and JavaScript — no installs, no build step, no framework. Open index.html in a browser and it runs.
 
@@ -15,7 +15,7 @@ Securing your database before test mode expires
 File structure
 Troubleshooting
 What you get out of the box
-Nothing needs to be configured before you can look at the game — open index.html and it plays three sample questions with made-up leaderboard names, so you can see the whole thing end to end before connecting anything real.
+Nothing needs to be configured before you can look at the game — open index.html and it plays five sample questions with made-up leaderboard names, so you can see the whole thing end to end before connecting anything real.
 
 Once you fill in firebase-config.js (the only file you ever need to edit), it becomes the real thing:
 
@@ -23,7 +23,7 @@ Questions come from a Google Sheet you edit daily — typed answers, multiple ch
 Scores are saved to Firebase, with a live "today" leaderboard (sorted by points, ties broken by speed) and an all-time leaderboard across every day played.
 One play per person per day, enforced per browser.
 An admin panel (admin.html) behind a password, where you check today's questions are filled in correctly before anyone plays, and manage the leaderboard.
-If you never touch firebase-config.js at all, the game still works — it just plays the same three sample questions every day and doesn't save anything.
+If you never touch firebase-config.js at all, the game still works — it just plays the same five sample questions every day and doesn't save anything.
 
 Running it locally
 Don't just double-click index.html. That opens it as a file:// address, and browsers refuse to let a page like that talk to Google Sheets or Firebase — you'd only ever see the sample quiz, with a pink banner saying so.
@@ -68,7 +68,7 @@ Still under Authentication, open Settings → Authorized domains. localhost is a
 That's the only setup Google sign-in needs — no extra values in firebase-config.js, since it reuses the same project you already connected above.
 
 Setting up the Google Sheet
-This is where you write each day's three questions.
+This is where you write each day's five questions.
 
 Go to sheets.new, then File → Import → Upload and choose sample-sheet.xlsx from this folder → Create new spreadsheet. You get the right column headings plus a few example rows, laid out so you only see each question's text, type and points at a glance — click the + beside "points" to open that question's answers, options and picture.
 
@@ -79,13 +79,15 @@ Copy the long ID out of the sheet's address bar — docs.google.com/spreadsheets
 
 const SHEET_ID = "...";
 How a row works
-One row per day. Each of Q1, Q2 and Q3 has its own text, type (text or mcq), points, answers, opt_a–opt_d (multiple choice only), and optionally an image, an audio or a video.
+One row per day. Each of Q1 to Q5 has its own text, type (text or mcq), points, answers, opt_a–opt_d (multiple choice only), and optionally an image, an audio or a video.
+
+Every day from 2026-12-23 needs all five questions filled in; a row with one missing or wrong shows "no quiz today" rather than a short quiz. Older rows with three questions still work. (The date is FIVE_QUESTIONS_FROM in app.js.)
 
 A row only reaches players when its date is today's date and its status is live. Use draft while you're still writing it, and open index.html?preview=true to rehearse a draft yourself — a pink banner reminds you nothing in preview is saved.
 Multiple choice: put the right answer's letter (A–D) or its exact text in answers.
 A question with several parts worth separate points (e.g. "name both X and Y"): separate the parts with | in answers and give one number per part joined with + in points — mercury | venus and 2+2. Players get one box per part, in any order, and are scored on what they get right even if they only answer one part.
 Pictures: put a file path (images/q1.png), a Google Drive share link, or any https:// address in the image column.
-Audio and video: same three kinds of link, in the q1_audio or q1_video column (and the same for Q2 and Q3) — see Adding audio and video below.
+Audio and video: same three kinds of link, in the q1_audio or q1_video column (and the same for Q2 to Q5) — see Adding audio and video below.
 A row that's filled in wrong — a typo, a mismatched points count — shows players "no quiz today" rather than guessing. Open the admin panel to see exactly which cell it didn't like, before anyone else does.
 
 Adding audio and video
@@ -100,13 +102,13 @@ A file hosted anywhere else	The direct https:// address	Must point at the file i
 A file in this folder	A path like audio/q1.mp3	Fine for short clips; big files make the site slow to deploy
 Nothing plays by itself — the clip appears with a play button, so players read the question first and press play when they're ready. The clock keeps running while a clip plays, the same as it does while they read, so everyone is timed on the same thing.
 
-Clips are only fetched once their own question is on screen (pictures, being far smaller, are all fetched up front) — so a video on Q3 costs nobody anything until they get there. A clip stops the moment its question is answered.
+Clips are only fetched once their own question is on screen (pictures, being far smaller, are all fetched up front) — so a video on Q5 costs nobody anything until they get there. A clip stops the moment its question is answered.
 
 A link that won't play shows "CLIP UNAVAILABLE" and the question can still be answered — a broken clip never costs anyone their run. To check a link before anyone plays it, open the admin panel: each clip plays right there in the preview.
 
 YouTube and Drive clips are sandboxed so that their own UI can't give the answer away — both normally offer a one-click way off the page (YouTube's title, Drive's "open in new window" icon), which usually opens on a page titled or named after the answer itself. That click-through is blocked; playback itself doesn't need it. This can't stop someone who opens their browser's own dev tools and reads the embed's address directly — no embed can promise that. If a question's answer truly can't leak this way, host the file yourself (the last row in the table above) instead of linking out.
 
-If you never set SHEET_ID, or the Sheet can't be reached, the game quietly falls back to its three built-in sample questions, and says so on screen.
+If you never set SHEET_ID, or the Sheet can't be reached, the game quietly falls back to its five built-in sample questions, and says so on screen.
 
 How typed answers are marked
 Players were losing points to slips that aren't wrong answers, so marking a typed answer happens in three steps.
@@ -227,3 +229,4 @@ Scores stopped saving one day, with no changes on your end. Your Firestore test-
 
 A player says they can't play again today. That's by design — one play per browser per day. Add ?reset=true to the game's address to clear it while testing; there's no way for a player to do this to replay for real.
 
+v
