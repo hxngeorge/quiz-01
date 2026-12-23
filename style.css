@@ -2122,13 +2122,31 @@ ol {
   color: var(--dim);
 }
 
-/* How far through the run this leaves you — the one piece of the question
-   screen's top bar that's worth keeping between questions. */
-.verdict__progress {
-  font-family: var(--font-pixel);
-  font-size: var(--fs-label-xs);
-  letter-spacing: var(--track-label, 1px);
-  color: var(--dim);
+/* Where this leaves them in the run, as one grouped line: a pip per
+   question (filled = answered) and the running total, split by a hairline.
+   Replaces two stacked lines of small print that said the same kind of thing. */
+.runstat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.runstat__pips {
+  display: flex;
+  gap: 6px;
+}
+.runstat__pips i {
+  width: 10px;
+  height: 10px;
+  box-shadow: inset 0 0 0 2px var(--dim);
+}
+.runstat__pips i.is-done {
+  background: var(--white);
+  box-shadow: none;
+}
+.runstat .total {
+  padding-left: 18px;
+  border-left: 1px solid var(--line, rgba(240, 240, 240, 0.22));
 }
 
 /* ---- Entrance: each piece arrives just after the one above it ---- */
