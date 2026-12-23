@@ -304,12 +304,12 @@
                     </dl>
                   </div>
 
-                  <p class="total">TOTAL <b id="verdict-total">0</b> PTS</p>
-
-                  <!-- Where this leaves them in the run: the question screen's
-                       own progress, kept on screen instead of disappearing
-                       between every question. -->
-                  <p class="verdict__progress" id="verdict-progress"></p>
+                  <!-- Where this leaves them: one grouped line, progress through
+                       the run (a pip per question) beside the running total. -->
+                  <div class="runstat">
+                    <span class="runstat__pips" id="verdict-progress" role="img" aria-label=""></span>
+                    <p class="total">TOTAL <b id="verdict-total">0</b> PTS</p>
+                  </div>
 
                   <button class="btn" id="btn-verdict-next"><span class="btn__ico" aria-hidden="true"></span>NEXT QUESTION</button>
                 </div>
