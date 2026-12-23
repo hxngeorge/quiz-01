@@ -6,7 +6,9 @@
      • Screen   → near-black glass, pixel starfield, soft scanlines
      • UI       → thin white pixel frames with stepped corners, white
                   "tag" labels, flat neon buttons with hard pixel shadows
-     • Colours  → neon GREEN + neon PINK only (plus black/white)
+     • Colours  → black, white and grey, with ONE purple-blue (--primary)
+                  for anything you act on; green and pink are state only
+     • Type     → one scale, in section 1. Nothing sets a size of its own.
 
    Sections (in order):
      1. Variables
@@ -29,19 +31,45 @@
      outside the screen, such as the picture zoom). */
   --cqi: 1svi;
 
-  /* --- Core palette (green + pink are the only accents) --- */
+  /* --- Core palette ---
+     Neutrals carry the whole interface. Three colours sit on top of them,
+     each with one job, so the screen reads retro rather than colourful:
+
+       --primary  interactive / "yours"  — CTAs, focus, selected, your row
+       --accent   highlight / "good"     — points, correct, small emphasis
+       --wrong    error / danger         — wrong answers, errors, quit
+
+     At most one coloured element per component; everything else is
+     black, white or grey. */
   --bg:          #0a0a0a;   /* page background                       */
-  --green:       #39ff14;   /* primary accent                        */
-  --green-dark:  #1a8a06;   /* green shadows / extrusion             */
-  --pink:        #ff2d78;   /* secondary accent, errors              */
-  --pink-dark:   #9c1546;   /* pink shadows                          */
   --white:       #f0f0f0;   /* main text, frame lines                */
-  --dim:         #6b6b6b;   /* muted / secondary text                */
-  --screen-bg:   #080d08;   /* screen interior (only a hint of green) */
+  --dim:         #9a9a9a;   /* muted / secondary text (AA on black)  */
+  --screen-bg:   #08080a;   /* screen interior                       */
+
+  --primary:      #7b8bff;  /* electric purple-blue — the lead colour */
+  --primary-dark: #2f3bbc;  /* its hard pixel shadow / extrusion      */
+  --accent:       #83cf14;  /* used sparingly, for highlights         */
+  --accent-dark:  #47700b;
+  --wrong:        #fb0497;  /* wrong / error / destructive only       */
+  --wrong-dark:   #8a0253;
 
   /* --- Glow helpers (kept soft on purpose) --- */
-  --glow-green: 0 0 8px rgba(57, 255, 20, 0.45);
-  --glow-pink:  0 0 8px rgba(255, 45, 120, 0.45);
+  --glow-primary: 0 0 8px rgba(123, 139, 255, 0.45);
+  --glow-accent:  0 0 8px rgba(131, 207, 20, 0.40);
+  --glow-wrong:   0 0 8px rgba(251, 4, 151, 0.45);
+
+  /* --- State colours, used the same way on every screen ---
+       right → green   partly right → white   wrong → pink
+       labels are dim, the values beside them are bright. */
+  --c-right:   var(--accent);
+  --c-partial: var(--white);
+  --c-wrong:   var(--wrong);
+  --c-info:    var(--white);
+  --c-label:   var(--dim);
+
+  /* Tracking: one value for small pixel-font labels, one for figures */
+  --track-label: 1px;
+  --track-value: 2px;
 
   /* --- Cabinet colours --- */
   --cab:        #1b1b1d;
@@ -55,6 +83,87 @@
   /* --- Sizing --- */
   --notch: 8px;            /* size of the stepped "pixel" corners       */
   --screen-radius: 26px;   /* curvature of the CRT glass                */
+}
+
+/* --- Type scale ---
+     Every size in the app comes from this list. Before it there were
+     around sixty one-off clamp() values, with near-duplicates (17/18/19px,
+     8/9/10/11px) scattered across components, which is why nothing lined
+     up: there was no scale to line up to.
+
+     Two ramps, because the two fonts behave differently:
+       LABEL / HEAD  Press Start 2P — very wide, so it runs small; used for
+                     labels, buttons, tags and headings, always uppercase.
+       TEXT          Geist Pixel — used for sentences, numbers and inputs.
+
+     Nothing goes below 10px: Press Start 2P stops being legible there.
+
+     The values here are the PHONE sizes; the one override block further
+     down (min-width: 768px) re-points a handful of them for bigger
+     screens. That replaces the two blocks that used to restate eight
+     component rules each, once per breakpoint.
+
+     Decorative type on the cabinet itself (the tape label, the vinyl
+     stickers) is deliberately not on this scale — it's a prop, not UI.
+
+     Declared on .crt as well as :root, and that is not a tidiness slip.
+     A var() inside a custom property is substituted where the property is
+     DECLARED, not where it's used, so a scale declared only on :root would
+     bake in the :root fallback for --cqi (1svi) and quietly ignore the real
+     value the ResizeObserver writes onto .crt. Declaring it on .crt too
+     makes each step recompute against the glass's own width. Anything
+     outside the screen — the picture zoom — still gets the :root copy. */
+:root,
+.crt {
+  /* Labels and buttons — pixel font, uppercase, tracked */
+  --fs-label-xs: clamp(10px, calc(0.95 * var(--cqi)), 11px);  /* fine print under a figure   */
+  --fs-label-sm: clamp(10px, calc(1.1  * var(--cqi)), 13px);  /* the standard label          */
+  --fs-label-md: clamp(11px, calc(1.25 * var(--cqi)), 15px);  /* buttons, chips              */
+
+  /* Headings — pixel font */
+  --fs-head-sm:  clamp(12px, calc(2.1 * var(--cqi)), 22px);   /* screen titles               */
+  --fs-head-md:  clamp(14px, calc(2.6 * var(--cqi)), 28px);   /* modal titles, points won    */
+  --fs-head-lg:  clamp(18px, calc(4.2 * var(--cqi)), 46px);   /* the verdict word            */
+  --fs-display:  clamp(26px, calc(6.6 * var(--cqi)), 96px);   /* SideQues                    */
+
+  /* Body text and figures — body font */
+  --fs-body:     20px;                                        /* the default everywhere      */
+  --fs-text-xs:  clamp(12px, calc(1.35 * var(--cqi)), 16px);  /* date pill, notes on figures */
+  --fs-text-sm:  clamp(14px, calc(1.6  * var(--cqi)), 18px);
+  --fs-text-md:  clamp(15px, calc(1.8  * var(--cqi)), 20px);  /* sentences                   */
+  --fs-text-lg:  clamp(16px, calc(1.9  * var(--cqi)), 22px);
+  --fs-text-xl:  clamp(18px, calc(2.2  * var(--cqi)), 26px);  /* figures beside a label      */
+  --fs-text-2xl: clamp(20px, calc(2.6  * var(--cqi)), 32px);  /* the results figures         */
+  --fs-figure:   clamp(22px, calc(3.8  * var(--cqi)), 42px);  /* the big stats numbers       */
+
+  /* The question, its answer box and the options move together: a long
+     question steps down, and the box you answer it in steps down with it. */
+  --fs-question:       clamp(18px, calc(3.2 * var(--cqi)), 30px);
+  --fs-question-long:  clamp(16px, calc(2.6 * var(--cqi)), 24px);
+  --fs-question-xlong: clamp(14px, calc(1.7 * var(--cqi)), 18px);
+  --fs-input:          clamp(20px, calc(2.8 * var(--cqi)), 30px);
+  --fs-option:         clamp(17px, calc(2.2 * var(--cqi)), 24px);
+
+  /* Leaderboard rows: pixel font, which runs much wider than the body
+     font, so these sit well below the text ramp. */
+  --fs-board:    clamp(10px, calc(3 * var(--cqi)), 13px);
+}
+
+/* The only place the scale changes. On a wide glass the container unit
+   (--cqi) is a slice of a much bigger box, so the same multiplier lands
+   far larger — these re-point the few steps where that matters. */
+@media (min-width: 768px) {
+  :root,
+  .crt {
+    --fs-body:           18px;
+    --fs-text-md:        clamp(13px, calc(1.5  * var(--cqi)), 17px);
+    --fs-text-xl:        clamp(17px, calc(1.9  * var(--cqi)), 24px);
+    --fs-question:       clamp(17px, calc(2.55 * var(--cqi)), 27px);
+    --fs-question-long:  clamp(15px, calc(2.05 * var(--cqi)), 22px);
+    --fs-input:          clamp(18px, calc(2.2  * var(--cqi)), 28px);
+    --fs-option:         clamp(15px, calc(1.75 * var(--cqi)), 22px);
+    --fs-board:          clamp(10px, calc(1.25 * var(--cqi)), 14px);
+  }
 }
 
 
@@ -78,7 +187,7 @@ body {
   background: var(--bg);
   color: var(--white);
   font-family: var(--font-body);
-  font-size: 22px;
+  font-size: var(--fs-body);
   line-height: 1.2;
   -webkit-font-smoothing: none;      /* keep pixel fonts crisp */
   -webkit-tap-highlight-color: transparent;
@@ -96,6 +205,14 @@ input {
 
 button {
   cursor: pointer;
+}
+
+/* The reset above clears every outline, which left keyboard users with no
+   way to see where they were — on the tabs and icon buttons, nothing at
+   all. One ring, on everything, only when keyboard focus is showing. */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
 }
 
 ul,
@@ -205,7 +322,7 @@ ol {
   pointer-events: none;
   background: radial-gradient(
     ellipse at center,
-    rgba(57, 255, 20, 0.025) 0%,
+    rgba(255, 255, 255, 0.02) 0%,
     rgba(0, 0, 0, 0) 55%,
     rgba(0, 0, 0, 0.6) 100%
   );
@@ -250,8 +367,8 @@ ol {
 .crt__flash.is-active {
   animation: flash 320ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
-.crt__flash--green {
-  background: var(--green);
+.crt__flash--right {
+  background: var(--c-right);
 }
 
 /* --- Pixel starfield (square 2px dots via box-shadow) --- */
@@ -308,8 +425,10 @@ ol {
   height: 2.2em;
   background: transparent;
 }
-.deco--green { color: var(--green); box-shadow: inset 0 0 0 2px var(--green); }
-.deco--pink  { color: var(--pink);  box-shadow: inset 0 0 0 2px var(--pink); }
+/* Background texture, not content: neutral so it never competes with the
+   three colours that do carry meaning. (There used to be a --green and a
+   --pink variant here too; once the decor went neutral all three were the
+   same rule, so the markup just uses --white.) */
 .deco--white { color: var(--white); box-shadow: inset 0 0 0 2px var(--white); }
 .deco--text  { color: var(--white); }
 
@@ -350,74 +469,242 @@ ol {
   scrollbar-color: var(--dim) transparent;
 }
 
-/* --- Deck under the screen: stickers left, brand + knobs right --- */
+/* --- Deck under the screen: stickers left, knobs right --- */
 .tv__deck {
+  position: relative;          /* the sticker layer is placed against it */
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 20px;
   padding: 18px 10px 14px;
 }
 
-.tv__stickers {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
+/* =========================================================================
+   STICKERS
+   The cabinet has been lived with. Two stickers at the bottom left, crossing
+   the cabinet's own edges rather than sitting politely inside a panel: the
+   tape runs up over the corner of the bezel, and the round one is stuck
+   over the tape's torn end.
 
-/* White paper tape label (handwritten channel name) */
-.sticker-tape {
-  padding: 6px 12px 5px;
-  font-family: var(--font-pixel);
-  font-size: 9px;
-  line-height: 1.5;
-  color: #111;
-  background: #ecebe4;
-  transform: rotate(-4deg);
-  box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.45);
-}
-.sticker-tape small {
+   Motifs come from this world, not a generic one: a strip of masking tape
+   with the name on it (how you labelled a VHS tape), and a "FREE PLAY"
+   sticker of the kind an operator slaps on an arcade cabinet.
+
+   Everything is sized in em off .tv__stickers, so a phone scales the
+   whole set with one font-size. The pixel type sits at 8px on
+   desktop, the size that font is drawn at, so it stays crisp.
+   ========================================================================= */
+
+/* Shared grime. Two SVG noise layers: a fine speckle and a few big soft
+   stains — paper that has been handled, not a filter laid over it. */
+.stk {
+  --specks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.14 0 0 0 0 0.12 0 0 0 0 0.08 3.4 0 0 0 -2.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --stains: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.03' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.2 0 0 0 0 0.16 0 0 0 0 0.1 2.6 0 0 0 -1.45'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  position: absolute;
   display: block;
-  font-family: var(--font-body);
-  font-size: 15px;
-  color: #555;
+  line-height: 1;
+  color: #171614;
+  /* The shadow lives on the wrapper so that a clip or mask on the face
+     can't cut it off — it follows the torn and peeled outline exactly. */
+  filter: drop-shadow(0.07em 0.12em 0 rgba(0, 0, 0, 0.55));
 }
 
-/* Round vinyl stickers */
-.sticker-dot {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  font-family: var(--font-pixel);
-  font-size: 7px;
-  line-height: 1.3;
-  text-align: center;
-  color: #000;
-  box-shadow: 1px 2px 0 rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(255, 255, 255, 0.25);
+.stk__face {
+  position: relative;
+  display: block;
 }
-.sticker-dot--pink  { background: var(--pink);  transform: rotate(10deg) translateY(-6px); }
-.sticker-dot--green { background: var(--green); transform: rotate(-8deg) translateY(4px); margin-left: -8px; }
-
-/* Star sticker: a clean 5-point star cut out of the circle */
-.sticker-dot--star {
-  font-size: 0;                 /* hide any text, the star is drawn below */
-}
-.sticker-dot--star::before {
+.stk__face::after {
   content: "";
-  width: 22px;
-  height: 22px;
-  background: #000;
-  /* 5-pointed star */
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--specks), var(--stains);
+  /* Dirt collects at the edges of a sticker first */
+  box-shadow: inset 0 0 0.35em rgba(70, 56, 32, 0.4);
+}
+
+/* --- The pair on the deck ---
+   The left-hand counterpart to the knobs: inset from the deck's edge by
+   the same margin the knobs keep on the right, and centred on the same
+   line, so the deck reads as one balanced panel rather than having
+   stickers jammed against the corner. */
+.tv__stickers {
+  position: absolute;
+  left: 10px;
+  top: 0;
+  z-index: 1;
+  width: 11em;
+  height: 100%;
+  font-size: 20px;
+  pointer-events: none;
+}
+
+/* --- Peeling on hover ---
+   Each sticker has a fold position held in a registered custom property,
+   so the browser can animate it. The face is masked away behind the fold
+   and a flap — the sticker's paper back — is drawn as its mirror image.
+   Hovering moves the fold in; leaving lets it settle back down. */
+@property --peel {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --lift {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* The name, on a strip of masking tape. Peels from its left end. */
+.stk--tape {
+  --lift: 0px;
+  left: 0;
+  top: 0.62em;
+  z-index: 2;
+  transform: rotate(3deg);
+  pointer-events: auto;
+  transition: --lift 0.9s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.stk--tape:hover {
+  --lift: 1.2em;
+}
+.stk--tape .stk__face {
+  -webkit-mask-image: linear-gradient(90deg, transparent var(--lift), #000 calc(var(--lift) + 0.5px));
+          mask-image: linear-gradient(90deg, transparent var(--lift), #000 calc(var(--lift) + 0.5px));
+}
+/* The underside of the lifted end: paler than the front, darker toward the
+   torn tip that's furthest off the cabinet. */
+.stk--tape .stk__flap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--lift);
+  width: var(--lift);
+  background: linear-gradient(90deg, #f1ebda, #bcb296);
   clip-path: polygon(
-    50% 0%, 61% 35%, 98% 35%, 68% 57%,
-    79% 91%, 50% 70%, 21% 91%, 32% 57%,
-    2% 35%, 39% 35%
+    0 0, calc(100% - 2px) 0, 100% 22%, calc(100% - 3px) 44%,
+    100% 64%, calc(100% - 2px) 84%, 100% 100%, 0 100%
+  );
+}
+.stk--tape .stk__face {
+  padding: 0.8em 1.2em 0.85em;
+  font-family: var(--font-pixel);
+  font-size: 0.75em;
+  letter-spacing: 0.08em;
+  /* Masking tape is a touch see-through */
+  background: rgba(224, 216, 192, 0.93);
+  /* Torn at both ends, straight along the top and bottom, like a piece
+     pulled off the roll by hand. */
+  clip-path: polygon(
+    2% 0%, 99% 2%, 97% 20%, 100% 37%, 97.5% 55%, 100% 74%, 98% 100%,
+    1% 98%, 3.5% 80%, 0% 62%, 2.5% 44%, 0% 26%
+  );
+}
+/* A marker underline, drawn by hand — the one mark of colour on the tape */
+.stk__scrawl {
+  position: absolute;
+  left: 9%;
+  right: 8%;
+  bottom: 0.3em;
+  width: 83%;
+  height: 0.55em;
+  overflow: visible;
+}
+.stk__scrawl path {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* FREE PLAY, slapped over the torn end of the tape. At rest one edge has
+   already started to lift; hovering peels it back much further.
+
+   The geometry, for a disc of size S (radius c) folded along a line at
+   distance d from its centre, toward the bottom right — with
+   d = c - peel:
+     • the face is masked from the bottom-right corner up to the fold,
+       a distance of c·√2 - d along the diagonal;
+     • the flap is the same disc moved √2·d along each axis (its centre
+       reflected across the fold), clipped to the near side of the fold —
+       a triangle whose legs are S - √2·d.
+   S = 3.2em here, so c = 1.6em and c·(√2 - 1) = 0.6627em. */
+.stk--round {
+  --peel: 0.3em;
+  left: 7.55em;
+  top: 0.05em;
+  z-index: 3;
+  transform: rotate(12deg);
+  pointer-events: auto;
+  transition: --peel 0.9s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.stk--round:hover {
+  --peel: 1.1em;
+}
+.stk--round .stk__face {
+  width: 3.2em;
+  height: 3.2em;
+  -webkit-mask-image: linear-gradient(315deg, transparent calc(0.6627em + var(--peel)), #000 calc(0.6627em + var(--peel) + 0.5px));
+          mask-image: linear-gradient(315deg, transparent calc(0.6627em + var(--peel)), #000 calc(0.6627em + var(--peel) + 0.5px));
+  border-radius: 50%;
+  background: var(--primary);
+}
+.stk--round .stk__face::after {
+  box-shadow: inset 0 0 0.4em rgba(20, 16, 40, 0.45);
+}
+
+/* The printing on the disc: the game's points star in the middle, FREE
+   PLAY set in fine type round it, and a keyline at the edge. All one ink. */
+.stk__badge {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.stk__star {
+  fill: #171614;
+}
+.stk__keyline {
+  fill: none;
+  stroke: #171614;
+  stroke-width: 1.6;
+}
+.stk__ring {
+  font-family: var(--font-body);
+  font-size: 8.5px;            /* user units: the disc is 100 across */
+  fill: #171614;
+}
+/* The disc's paper back, lit along the fold and shaded toward its tip */
+.stk--round .stk__flap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3.2em;
+  height: 3.2em;
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg, #a9a69c 0.6627em, #f6f4ee calc(0.6627em + var(--peel))
+  );
+  transform: translate(
+    calc(1.4142 * (1.6em - var(--peel))),
+    calc(1.4142 * (1.6em - var(--peel)))
+  );
+  clip-path: polygon(
+    0 0,
+    calc(0.9373em + 1.4142 * var(--peel)) 0,
+    0 calc(0.9373em + 1.4142 * var(--peel))
   );
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .stk--tape,
+  .stk--round {
+    transition: none;
+  }
+}
+
 .tv__right {
+  margin-left: auto;           /* the stickers are out of flow, so push right */
   display: flex;
   align-items: center;
   gap: 18px;
@@ -433,8 +720,8 @@ ol {
 .tv__led {
   width: 8px;
   height: 8px;
-  background: var(--green);
-  box-shadow: 0 0 6px var(--green), 0 0 0 2px #000;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent), 0 0 0 2px #000;
 }
 
 /* --- Control knobs ---
@@ -461,8 +748,8 @@ ol {
   transform: translateX(-50%);
 }
 
-.tv__knob--pink {
-  --knob-face: var(--pink);
+.tv__knob--primary {
+  --knob-face: var(--primary);
   --knob-mark: rgba(0, 0, 0, 0.55);
 }
 .tv__knob--white {
@@ -556,13 +843,13 @@ ol {
 }
 
 .onboard__count {
-  font-size: clamp(18px, calc(2 * var(--cqi)), 28px);
+  font-size: var(--fs-text-xl);
   letter-spacing: 2px;
   color: var(--dim);
 }
 .onboard__count b {
   font-weight: normal;
-  color: var(--green);
+  color: var(--white);
 }
 
 /* Sound toggle sits in the top-right corner, with the exit button (below)
@@ -620,9 +907,11 @@ ol {
   display: flex;
 }
 .modal-box {
-  width: min(92%, 680px);
-  min-height: min(64%, 480px);
-  padding: clamp(24px, calc(4 * var(--cqi)), 44px) clamp(20px, calc(4 * var(--cqi)), 44px);
+  width: min(92%, 560px);
+  /* Sized by what's in it. It used to be held at 64% of the glass, which
+     left a confirmation with two buttons floating in an empty box. */
+  max-height: 86%;
+  padding: clamp(28px, calc(4 * var(--cqi)), 44px) clamp(20px, calc(4 * var(--cqi)), 44px) clamp(22px, calc(3 * var(--cqi)), 34px);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -631,14 +920,14 @@ ol {
 }
 .modal-title {
   font-family: var(--font-pixel);
-  font-size: clamp(16px, calc(3.2 * var(--cqi)), 28px);
+  font-size: var(--fs-head-md);
   line-height: 1.6;
-  color: var(--pink);
-  text-shadow: var(--glow-pink);
+  letter-spacing: var(--track-label);
+  color: var(--white);
   margin-bottom: 18px;
 }
 .modal-sub {
-  font-size: clamp(20px, calc(2.6 * var(--cqi)), 28px);
+  font-size: var(--fs-text-lg);
   color: var(--dim);
   margin-bottom: 26px;
 }
@@ -653,13 +942,14 @@ ol {
   justify-content: flex-start;
   text-align: left;
 }
+/* Every modal that can be closed closes from the same corner */
 .modal-close {
   position: absolute;
   top: 10px;
   right: 10px;
-  width: 30px;
-  height: 30px;
-  font-size: 13px;
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
   z-index: 1;
 }
 /* The frame's border is a fixed decoration; only the text inside scrolls,
@@ -671,11 +961,16 @@ ol {
   padding-right: 6px;
 }
 .info-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-pixel);
-  font-size: clamp(9px, calc(1.3 * var(--cqi)), 12px);
-  letter-spacing: 1px;
-  color: var(--green);
-  margin: 18px 0 8px;
+  font-size: var(--fs-label-sm);
+  letter-spacing: var(--track-label);
+  color: var(--white);
+  margin: 20px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(240, 240, 240, 0.18);
 }
 .info-heading:first-child {
   margin-top: 0;
@@ -697,7 +992,7 @@ ol {
 }
 .info-scroll p {
   font-family: var(--font-body);
-  font-size: clamp(16px, calc(1.8 * var(--cqi)), 20px);
+  font-size: var(--fs-text-md);
   line-height: 1.5;
   color: var(--dim);
   margin: 0;
@@ -709,7 +1004,7 @@ ol {
 .info-scroll p.info-note {
   margin-top: 6px;
   padding: 10px 12px;
-  border: 1px solid var(--pink);
+  border: 1px solid rgba(240, 240, 240, 0.28);
   color: var(--white);
 }
 
@@ -721,21 +1016,21 @@ ol {
 /* --- Hero title: white pixel letters with a stepped green 3D extrusion --- */
 .title {
   font-family: var(--font-pixel);
-  font-size: clamp(30px, calc(8.5 * var(--cqi)), 116px);
+  font-size: var(--fs-display);
   line-height: 1.1;
   color: var(--white);
   letter-spacing: 0.02em;
   text-shadow:
-    0.05em 0.05em 0 var(--green),
-    0.1em 0.1em 0 var(--green-dark),
-    0 0 30px rgba(57, 255, 20, 0.25);
+    0.05em 0.05em 0 var(--primary),
+    0.1em 0.1em 0 var(--primary-dark),
+    0 0 30px rgba(123, 139, 255, 0.25);
   white-space: nowrap;
 }
 
 /* The "LOADING..." line on the first screen: steady words, travelling dots */
 .boot__status {
   font-family: var(--font-body);
-  font-size: clamp(20px, calc(2.4 * var(--cqi)), 30px);
+  font-size: var(--fs-text-xl);
   letter-spacing: 3px;
   text-align: center;
   color: rgba(240, 240, 240, 0.7);
@@ -746,27 +1041,13 @@ ol {
 }
 .boot__dots i:nth-child(2) { animation-delay: 0.15s; }
 .boot__dots i:nth-child(3) { animation-delay: 0.3s; }
-/* On wide screens the loading title sits level with the corner icon blocks
-   (the front page's title is higher up), so it's a touch smaller to leave room */
-/* (was @container (min-width: 700px)) */
-:where(.crt[data-cw~="min700"]) #screen-boot .title {
-    font-size: calc(7.4 * var(--cqi));
-  }
-
 /* if the game fails to start, the same line turns pink and says so */
 .boot__status--error {
-  color: var(--pink);
+  color: var(--wrong);
   letter-spacing: 1px;
   line-height: 1.4;
 }
 .boot__status--error .boot__dots { display: none; }
-
-/* Smaller headline, for screens that aren't the front page */
-.title--sm {
-  font-size: clamp(16px, calc(3.4 * var(--cqi)), 34px);
-  line-height: 1.6;
-  white-space: normal;
-}
 
 /* Blinking block cursor after the title */
 .title__cursor {
@@ -774,8 +1055,8 @@ ol {
   width: 0.5em;
   height: 0.12em;
   margin-left: 0.1em;
-  background: var(--pink);
-  box-shadow: var(--glow-pink);
+  background: var(--primary);
+  box-shadow: var(--glow-primary);
   vertical-align: baseline;
   animation: blink 1.1s steps(1, end) infinite;
 }
@@ -785,17 +1066,14 @@ ol {
   display: inline-block;
   padding: 1px 10px;
   font-family: var(--font-body);
-  font-size: clamp(12px, calc(1.35 * var(--cqi)), 16px);
+  font-size: var(--fs-text-xs);
   letter-spacing: 1px;
   color: var(--dim);
   border: 1px solid rgba(240, 240, 240, 0.28);
   border-radius: 999px;
 }
 
-/* Green bracket label, e.g. "[ ENTER YOUR NAME ]" */
-.text-green { color: var(--green); }
-.text-pink  { color: var(--pink); }
-.text-dim   { color: var(--dim); }
+.text-dim { color: var(--dim); }
 
 .blink {
   animation: blink 1.1s steps(1, end) infinite;
@@ -828,7 +1106,7 @@ ol {
 }
 .frame::after {
   inset: 2px;
-  background: #060906;
+  background: #07070a;
 }
 
 /* --- White tag label that sits on top of a frame's edge ---
@@ -839,7 +1117,7 @@ ol {
   gap: 10px;
   padding: 8px 14px;
   font-family: var(--font-pixel);
-  font-size: clamp(8px, calc(1 * var(--cqi)), 13px);
+  font-size: var(--fs-label-sm);
   letter-spacing: 1px;
   color: #000;
   background: var(--white);
@@ -847,7 +1125,9 @@ ol {
 }
 .tag b {
   font-weight: normal;
-  color: var(--pink);
+  /* on a white tag the mid-tone accents drop to ~3:1, so this uses the
+     darker end of the primary ramp instead */
+  color: var(--primary-dark);
 }
 .frame > .tag {
   position: absolute;
@@ -860,8 +1140,8 @@ ol {
 
 /* --- Buttons: flat neon fill + hard offset pixel shadow --- */
 .btn {
-  --btn-color: var(--green);
-  --btn-shadow: var(--green-dark);
+  --btn-color: var(--primary);
+  --btn-shadow: var(--primary-dark);
   --btn-text: #000;
 
   display: inline-flex;
@@ -870,9 +1150,9 @@ ol {
   gap: 10px;
   padding: 16px 18px;
   font-family: var(--font-pixel);
-  font-size: clamp(9px, calc(1.1 * var(--cqi)), 15px);
+  font-size: var(--fs-label-md);
   line-height: 1.4;
-  letter-spacing: 1px;
+  letter-spacing: var(--track-label);
   text-transform: uppercase;
   color: var(--btn-text);
   background: var(--btn-color);
@@ -895,22 +1175,72 @@ ol {
   transform: none;
 }
 
-/* Pink outline variant — fills pink on hover */
-.btn--pink {
-  --btn-color: var(--pink);
-  --btn-shadow: var(--pink-dark);
-  --btn-text: var(--pink);
+/* The play triangle on a button. Drawn rather than typed: ▶ (U+25B6) isn't
+   in Press Start 2P, so it was coming from the fallback monospace font,
+   whose baseline and cap height don't match — it sat low and small beside
+   the lettering. A clip-path triangle is the cap height exactly, takes the
+   button's own colour, and is centred by the flex row like any other item
+   (.btn's gap supplies the space, so there is no literal space to tune). */
+.btn__ico {
+  flex: none;
+  width: 0.58em;
+  height: 0.72em;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+/* Outline variant of the primary button — same colour, drawn rather than
+   filled, so a screen can carry a second action without a second CTA
+   competing with the first. Fills in on hover. */
+.btn--outline {
+  --btn-color: var(--primary);
+  --btn-shadow: var(--primary-dark);
+  --btn-text: var(--primary);
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--btn-color), 4px 4px 0 0 var(--btn-shadow);
 }
-.btn--pink:hover,
-.btn--pink:focus-visible {
+.btn--outline:hover,
+.btn--outline:focus-visible {
   --btn-text: #000;
   background: var(--btn-color);
   box-shadow: inset 0 0 0 2px var(--btn-color), 6px 6px 0 0 var(--btn-shadow);
 }
-.btn--pink:active {
+.btn--outline:active {
   box-shadow: inset 0 0 0 2px var(--btn-color);
+}
+
+/* SKIP, before anything has been typed. Same size and position as the
+   SUBMIT it turns into — only the weight changes, so the button doesn't
+   jump under the cursor — but drawn as quietly as the front page's
+   sign-in: a thin edge and dim type rather than a filled block. */
+#btn-submit.is-skip {
+  --btn-color: rgba(240, 240, 240, 0.22);
+  --btn-text: var(--dim);
+  --btn-shadow: transparent;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--btn-color);
+}
+#btn-submit.is-skip:hover,
+#btn-submit.is-skip:focus-visible {
+  --btn-color: var(--primary);
+  --btn-text: var(--primary);
+  transform: none;
+  box-shadow: inset 0 0 0 2px var(--btn-color);
+}
+#btn-submit.is-skip:active {
+  transform: translate(1px, 1px);
+  box-shadow: inset 0 0 0 2px var(--btn-color);
+}
+
+/* Destructive: quitting loses today's run, so it takes the error colour */
+#btn-exit-confirm {
+  --btn-color: var(--wrong);
+  --btn-shadow: var(--wrong-dark);
+  --btn-text: var(--wrong);
+}
+#btn-exit-confirm:hover,
+#btn-exit-confirm:focus-visible {
+  --btn-text: #000;
 }
 
 /* Ghost variant — the quietest of the three. Used for actions that belong
@@ -920,14 +1250,14 @@ ol {
   --btn-color: var(--dim);
   --btn-text: var(--white);
   padding: 10px 14px;
-  font-size: clamp(8px, calc(0.95 * var(--cqi)), 12px);
+  font-size: var(--fs-label-sm);
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--btn-color);
 }
 .btn--ghost:hover,
 .btn--ghost:focus-visible {
-  --btn-color: var(--green);
-  --btn-text: var(--green);
+  --btn-color: var(--primary);
+  --btn-text: var(--primary);
   transform: none;
   box-shadow: inset 0 0 0 2px var(--btn-color);
 }
@@ -961,12 +1291,8 @@ ol {
   gap: clamp(2px, calc(0.5 * var(--cqi)), 8px);
   margin-bottom: clamp(10px, calc(1.8 * var(--cqi)), 20px);
 }
-#screen-onboarding .title {
-  font-size: clamp(26px, calc(6.6 * var(--cqi)), 96px);
-}
 #screen-onboarding .pill {
   padding: 1px 10px;
-  font-size: clamp(12px, calc(1.35 * var(--cqi)), 16px);
 }
 /* The two actions and the note that qualifies them read as one block, so they
    sit closer to each other than to anything else on the screen. */
@@ -977,11 +1303,24 @@ ol {
      note underneath read as one clumped stack at that size. Enough room to
      tell them apart as separate actions, still tighter than the gap before
      the leaderboard panel (they're still one related group). */
-  gap: clamp(12px, calc(1.6 * var(--cqi)), 18px);
+  --cta-gap: clamp(12px, calc(1.6 * var(--cqi)), 18px);
+  gap: var(--cta-gap);
 }
 .cta .btn {
   padding-top: 12px;
   padding-bottom: 12px;
+}
+/* The one thing to press on this screen. Deliberately bigger than an
+   ordinary button — a step up the label ramp and noticeably taller — so the
+   hierarchy lives in the button's size, not only in its colour. */
+#btn-start {
+  padding-top: clamp(10px, calc(1.3 * var(--cqi)), 15px);
+  padding-bottom: clamp(10px, calc(1.3 * var(--cqi)), 15px);
+  font-size: var(--fs-head-sm);
+  /* .btn's 1.4 is set for buttons that can wrap to two lines; this one
+     never does, so the extra leading was just height. */
+  line-height: 1.25;
+  letter-spacing: var(--track-value);
 }
 .cta__who {
   display: flex;
@@ -990,18 +1329,52 @@ ol {
   flex-wrap: wrap;
   gap: 10px;
   font-family: var(--font-pixel);
-  font-size: clamp(7px, calc(0.9 * var(--cqi)), 11px);
+  font-size: var(--fs-label-xs);
   letter-spacing: 1px;
   color: var(--dim);
 }
 .cta__who b {
   font-weight: normal;
-  color: var(--green);
+  color: var(--white);
 }
+/* What today's run is, read before the play button under it. Quiet type,
+   but the figures in it are the brightest thing in the line. */
+.cta__teaser {
+  text-align: center;
+  font-family: var(--font-pixel);
+  font-size: var(--fs-label-sm);
+  letter-spacing: var(--track-label, 1px);
+  line-height: 1.6;
+  color: var(--dim);
+}
+
+/* The quieter row under the play button: signing in, and STATS once there
+   is an account. Held to ghost buttons so the one primary action above
+   never has to compete with it. */
+.cta__secondary {
+  gap: 10px;
+}
+/* Quieter still than a ghost button elsewhere: a drawn edge rather than an
+   outline, and dim type. Next to the play button above it this should read
+   as "the other thing you could do", not as a second call to action. */
+.cta__secondary .btn {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  --btn-color: rgba(240, 240, 240, 0.22);
+  --btn-text: var(--dim);
+  box-shadow: inset 0 0 0 1px var(--btn-color);
+}
+.cta__secondary .btn:hover,
+.cta__secondary .btn:focus-visible {
+  --btn-color: var(--primary);
+  --btn-text: var(--primary);
+  box-shadow: inset 0 0 0 2px var(--btn-color);
+}
+
 /* Why a guest's run isn't saved — deliberately plain, not alarming */
 .cta__note {
   text-align: center;
-  font-size: clamp(15px, calc(1.7 * var(--cqi)), 20px);
+  font-size: var(--fs-text-md);
   line-height: 1.4;
   color: var(--dim);
 }
@@ -1010,8 +1383,8 @@ ol {
 .linkbtn {
   font-family: inherit;
   font-size: inherit;
-  letter-spacing: inherit;
-  color: var(--pink);
+  letter-spacing: var(--track-label);
+  color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1032,6 +1405,14 @@ ol {
   border: 2px solid var(--white);
   transition: border-color 120ms;
 }
+/* The icons stay this size to look at, but the area that takes the tap is
+   grown to 44px — one of these quits the run, and it sits next to the
+   sound toggle. */
+.icon-btn::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
 /* An author rule beats the browser's own [hidden] default outright, so
    display:grid above would otherwise win even while hidden is set —
    needs its own rule to actually disappear (e.g. #btn-name-close on the
@@ -1040,7 +1421,7 @@ ol {
   display: none;
 }
 .icon-btn:hover {
-  border-color: var(--green);
+  border-color: var(--primary);
 }
 
 /* Sound off: a slash across the note, rather than a second glyph */
@@ -1054,7 +1435,7 @@ ol {
   top: 50%;
   width: 24px;
   height: 2px;
-  background: var(--pink);
+  background: var(--white);
   transform: translate(-50%, -50%) rotate(-45deg);
 }
 
@@ -1068,11 +1449,11 @@ ol {
   width: 100%;
   padding: 10px 14px;
   font-family: var(--font-body);
-  font-size: clamp(22px, calc(2.8 * var(--cqi)), 36px);
+  font-size: var(--fs-input);
   letter-spacing: 2px;
   text-transform: uppercase;
   color: var(--white);
-  caret-color: var(--green);
+  caret-color: var(--primary);
   background: #000;
   border: 2px solid var(--white);
   transition: border-color 120ms;
@@ -1081,13 +1462,13 @@ ol {
   color: var(--dim);
 }
 .input:focus {
-  border-color: var(--green);
+  border-color: var(--primary);
 }
 
 /* --- Error / helper messages --- */
 .msg-error {
-  font-size: 20px;
-  color: var(--pink);
+  font-size: var(--fs-text-md);
+  color: var(--wrong);
   text-align: left;
 }
 .msg-error:empty {
@@ -1107,7 +1488,7 @@ ol {
   transition: border-color 120ms;
 }
 .answer-slot.has-hint .input {
-  border-color: var(--pink);
+  border-color: var(--primary);
 }
 
 .hint {
@@ -1117,8 +1498,8 @@ ol {
   align-self: flex-start;
   max-width: 100%;
   padding: 5px 8px;
-  background: rgba(255, 45, 120, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 45, 120, 0.55);
+  background: rgba(123, 139, 255, 0.10);
+  box-shadow: inset 0 0 0 1px rgba(123, 139, 255, 0.55);
   animation: hint-in 140ms steps(3);
 }
 .hint[hidden] {
@@ -1128,7 +1509,7 @@ ol {
   flex: 1;
   min-width: 0;
   font-family: var(--font-body);
-  font-size: clamp(15px, calc(1.7 * var(--cqi)), 21px);
+  font-size: var(--fs-text-md);
   line-height: 1.25;
   letter-spacing: 1px;
   color: var(--white);
@@ -1139,13 +1520,17 @@ ol {
   flex-shrink: 0;
   gap: 4px;
 }
+/* Words, not ticks: which of these keeps your spelling and which replaces
+   it is worth a real answer, and a ✓/✕ pair never said which was which. */
 .hint__btn {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  font-family: var(--font-body);
-  font-size: 17px;
+  min-width: 44px;
+  height: 26px;
+  padding: 0 8px;
+  font-family: var(--font-pixel);
+  font-size: var(--fs-label-xs);
+  letter-spacing: 1px;
   line-height: 1;
   color: var(--dim);
   background: transparent;
@@ -1154,13 +1539,13 @@ ol {
 }
 .hint__btn--yes:hover,
 .hint__btn--yes:focus-visible {
-  color: var(--green);
-  background: rgba(57, 255, 20, 0.12);
+  color: var(--accent);
+  background: rgba(131, 207, 20, 0.12);
 }
 .hint__btn--no:hover,
 .hint__btn--no:focus-visible {
-  color: var(--pink);
-  background: rgba(255, 45, 120, 0.12);
+  color: var(--wrong);
+  background: rgba(251, 4, 151, 0.12);
 }
 .hint__btn:active {
   transform: translate(1px, 1px);
@@ -1171,9 +1556,7 @@ ol {
 @media (pointer: coarse) {
   .hint__btn {
     position: relative;
-    width: 28px;
-    height: 28px;
-    font-size: 19px;
+    height: 34px;
   }
   .hint__btn::after {
     content: "";
@@ -1207,27 +1590,29 @@ ol {
   justify-content: space-between;
   gap: 12px;
   font-family: var(--font-pixel);
-  font-size: clamp(8px, calc(1.1 * var(--cqi)), 13px);
+  font-size: var(--fs-label-sm);
   letter-spacing: 1px;
   color: var(--white);
 }
 .qbar__num {
-  color: var(--green);
+  color: var(--white);
+  white-space: nowrap;   /* "Q.01 / 05" never breaks across two lines */
 }
 .qbar__dots {
   letter-spacing: 6px;
   color: var(--dim);
+  white-space: nowrap;
 }
 .qbar__dots b {           /* the dots already answered */
   font-weight: normal;
-  color: var(--green);
+  color: var(--c-right);
 }
 .qbar__time b {
   font-family: var(--font-body);
-  font-size: clamp(18px, calc(2 * var(--cqi)), 26px);
+  font-size: var(--fs-text-xl);
   font-weight: normal;
   letter-spacing: 1px;
-  color: var(--pink);
+  color: var(--white);        /* a clock, not an alarm — neutral on purpose */
 }
 
 /* The question screen reads as three blocks: the top bar, the question with
@@ -1271,23 +1656,29 @@ ol {
   font-family: var(--font-body);   /* Geist Pixel — reads more clearly than the pixel font at length */
   /* Floor raised to 20px: the app's own body text runs 22px+, so anything
      smaller than that reads as noticeably small next to everything else. */
-  font-size: clamp(20px, calc(3.2 * var(--cqi)), 34px);
+  font-size: var(--fs-question);
   letter-spacing: 0.5px;
   line-height: 1.5;
   color: var(--white);
   text-align: left;
 }
 
-/* What this question is worth, above it */
+/* What this question is worth, and how many answers it wants: one row,
+   read before the question itself. Both were small enough to miss. */
+.q-worth {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .q-points {
-  align-self: flex-start;
   margin: 0;
-  padding: 4px 10px;
+  padding: 5px 10px;
   font-family: var(--font-pixel);
-  font-size: clamp(8px, calc(1 * var(--cqi)), 12px);
+  font-size: var(--fs-label-md);
   letter-spacing: 1px;
-  color: var(--green);
-  box-shadow: inset 0 0 0 1px var(--green);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 /* Questions with several answer parts: one box per part. On a wide screen
@@ -1307,12 +1698,12 @@ ol {
   grid-column: 1 / -1;
 }
 
-/* "2 ANSWERS · 2 + 2 PTS" under the question */
+/* "2 ANSWERS · 2 + 2 PTS", beside the points chip */
 .q-hint {
-  align-self: flex-start;
+  margin: 0;
   text-align: left;
   font-family: var(--font-pixel);
-  font-size: clamp(7px, calc(0.9 * var(--cqi)), 11px);
+  font-size: var(--fs-label-sm);
   letter-spacing: 1px;
   color: var(--dim);
 }
@@ -1322,7 +1713,7 @@ ol {
    genuinely hard to read, especially on a phone where this is the class
    that actually applies (the --xlong rule below is desktop/tablet only). */
 .question--long {
-  font-size: clamp(18px, calc(2.6 * var(--cqi)), 27px);
+  font-size: var(--fs-question-long);
   line-height: 1.45;
 }
 
@@ -1330,9 +1721,9 @@ ol {
    wide screens, where height is the tight dimension. Phones have room to spare. */
 /* (was @container (min-width: 700px)) */
 :where(.crt[data-cw~="min700"]) .question--xlong {
-    font-size: clamp(16px, calc(2.1 * var(--cqi)), 22px);
-    line-height: 1.4;
-  }
+  font-size: var(--fs-question-xlong);
+  line-height: 1.4;
+}
 
 
 /* Picture questions: the image sits in a white-bordered frame, like the
@@ -1358,7 +1749,7 @@ ol {
 .q-image__fail {
   padding: 16px 22px;
   font-family: var(--font-pixel);
-  font-size: clamp(8px, calc(1 * var(--cqi)), 12px);
+  font-size: var(--fs-label-sm);
   letter-spacing: 1px;
   color: var(--dim);
 }
@@ -1404,7 +1795,7 @@ ol {
 .q-media__fail {
   padding: 16px 22px;
   font-family: var(--font-pixel);
-  font-size: clamp(8px, calc(1 * var(--cqi)), 12px);
+  font-size: var(--fs-label-sm);
   letter-spacing: 1px;
   color: var(--dim);
 }
@@ -1471,7 +1862,7 @@ ol {
   padding: 12px 14px;
   text-align: left;
   font-family: var(--font-body);
-  font-size: clamp(19px, calc(2.2 * var(--cqi)), 28px);
+  font-size: var(--fs-option);
   letter-spacing: 1px;
   color: var(--white);
   background: #000;
@@ -1485,23 +1876,23 @@ ol {
   display: grid;
   place-items: center;
   font-family: var(--font-pixel);
-  font-size: clamp(8px, calc(1 * var(--cqi)), 12px);
+  font-size: var(--fs-label-md);
   color: #000;
   background: var(--white);
 }
 .option:hover,
 .option:focus-visible {
-  border-color: var(--green);
-  color: var(--green);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 .option:hover .option__letter,
 .option:focus-visible .option__letter {
-  background: var(--green);
+  background: var(--primary);
 }
 .option:hover,
 .option:focus-visible {
   transform: translateY(-2px);
-  box-shadow: 0 3px 0 0 rgba(57, 255, 20, 0.35);
+  box-shadow: 0 3px 0 0 rgba(123, 139, 255, 0.35);
 }
 .option:active {
   transform: translateY(1px);
@@ -1513,10 +1904,22 @@ ol {
   transform: none;
   box-shadow: none;
 }
-/* the chosen one stays bright while the others fade */
+/* The chosen one stays bright while the others fade — and says so in more
+   than brightness, so it still reads at a glance (and on a dimmed screen). */
 .option.is-chosen:disabled {
   opacity: 1;
-  border-color: var(--white);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.option.is-chosen:disabled .option__letter {
+  background: var(--primary);
+  color: #000;
+}
+
+/* A long set of options is unreadable in two narrow columns, whatever the
+   screen width — one per row instead. app.js adds this. */
+.options--stacked {
+  grid-template-columns: 1fr;
 }
 
 /* ---- Question screen: everything arrives in sequence ---- */
@@ -1550,9 +1953,12 @@ ol {
   line-height: 1;
 }
 
+/* One size for all three verdicts: they are the same thing happening, and
+   a word that changes size between questions reads as a different screen.
+   Sized so the longest of them ("PARTLY RIGHT") still fits on one line. */
 .verdict__word {
   font-family: var(--font-pixel);
-  font-size: clamp(20px, calc(5 * var(--cqi)), 54px);
+  font-size: var(--fs-head-lg);
   line-height: 1;
   letter-spacing: 2px;
 }
@@ -1563,8 +1969,12 @@ ol {
   place-items: center;
   width: 1em;
   height: 1em;
-  font-size: clamp(20px, calc(4.6 * var(--cqi)), 50px);
+  font-size: var(--fs-head-lg);
   line-height: 1;
+}
+/* An outcome with no mark of its own takes no space at all */
+.verdict__mark:empty:not(.verdict__mark--x):not(.verdict__mark--half) {
+  display: none;
 }
 
 /* The cross is drawn, not typed, so it lines up exactly */
@@ -1575,7 +1985,7 @@ ol {
   width: 1em;
   height: 0.26em;
   background: currentColor;
-  box-shadow: 0 0 10px rgba(255, 45, 120, 0.6);
+  box-shadow: 0 0 10px rgba(251, 4, 151, 0.6);
 }
 .verdict__mark--x::before { transform: rotate(45deg); }
 .verdict__mark--x::after  { transform: rotate(-45deg); }
@@ -1586,29 +1996,25 @@ ol {
 }
 
 .verdict--right {
-  color: var(--green);
+  color: var(--c-right);
 }
 .verdict--right .verdict__word {
-  text-shadow: 0 0 10px rgba(57, 255, 20, 0.5), 0 0 24px rgba(57, 255, 20, 0.25);
+  text-shadow: 0 0 10px rgba(131, 207, 20, 0.5), 0 0 24px rgba(131, 207, 20, 0.25);
 }
 .verdict--wrong {
-  color: var(--pink);
+  color: var(--c-wrong);
 }
 .verdict--wrong .verdict__word {
-  text-shadow: 0 0 10px rgba(255, 45, 120, 0.5), 0 0 24px rgba(255, 45, 120, 0.25);
+  text-shadow: 0 0 10px rgba(251, 4, 151, 0.5), 0 0 24px rgba(251, 4, 151, 0.25);
 }
 
 /* PARTLY RIGHT: neutral white, since neither green nor pink is true. The mark
    is a drawn half-filled circle, so it lines up like the others. */
 .verdict--partial {
-  color: var(--white);
+  color: var(--c-partial);
 }
 .verdict--partial .verdict__word {
-  font-size: clamp(14px, calc(3.6 * var(--cqi)), 40px);   /* longer than CORRECT / WRONG, so smaller */
-  text-shadow: 0 0 10px rgba(240, 240, 240, 0.35);
-}
-.verdict--partial .verdict__mark {
-  font-size: clamp(14px, calc(3.6 * var(--cqi)), 40px);
+  text-shadow: 0 0 10px rgba(240, 240, 240, 0.3);
 }
 .verdict__mark--half {
   box-sizing: border-box;
@@ -1624,7 +2030,7 @@ ol {
   top: 50%;
   width: 1px;
   height: 1px;
-  border: 2px solid var(--green);
+  border: 2px solid var(--c-right);
   border-radius: 50%;
   opacity: 0;
   pointer-events: none;
@@ -1633,9 +2039,14 @@ ol {
 /* Points won: neutral on purpose, so the verdict stays the loudest thing */
 .points {
   font-family: var(--font-pixel);
-  font-size: clamp(14px, calc(2.6 * var(--cqi)), 28px);
-  letter-spacing: 1px;
+  font-size: var(--fs-head-md);
+  letter-spacing: var(--track-label);
   color: var(--white);
+}
+/* The right-answer screen gets the one small celebration in the game */
+#screen-verdict.is-right .points {
+  color: var(--c-right);
+  text-shadow: var(--glow-accent);
 }
 .points--zero {
   color: var(--dim);
@@ -1643,7 +2054,7 @@ ol {
 
 /* Running total: quiet label, slightly brighter number */
 .total {
-  font-size: clamp(18px, calc(2.2 * var(--cqi)), 28px);
+  font-size: var(--fs-text-xl);
   letter-spacing: 3px;
   color: var(--dim);
 }
@@ -1662,11 +2073,62 @@ ol {
   width: 100%;
 }
 .reveal__answer {
+  margin: 0;
   font-family: var(--font-pixel);
-  font-size: clamp(11px, calc(1.9 * var(--cqi)), 20px);
+  font-size: var(--fs-head-sm);
   line-height: 1.6;
   text-transform: uppercase;   /* answers come in mixed case from the sheet */
   color: var(--white);
+}
+
+/* What you said, then what was wanted: one row each, labelled, so a wrong
+   answer explains itself instead of just announcing the right one. */
+.reveal__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+.reveal__row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+.reveal__row + .reveal__row {
+  padding-top: 12px;
+  border-top: 1px dashed rgba(240, 240, 240, 0.16);
+}
+.reveal__row dt {
+  font-family: var(--font-pixel);
+  font-size: var(--fs-label-xs);
+  letter-spacing: var(--track-label, 1px);
+  color: var(--dim);
+}
+.reveal__row dd {
+  margin: 0;
+}
+/* Your own answer is reported back, not judged — it stays quiet, and the
+   answer below it is the bright one. */
+.reveal__answer--said {
+  color: var(--dim);
+}
+
+/* Partly right: "1 OF 2 CORRECT", directly under the points */
+.verdict__sub {
+  font-family: var(--font-pixel);
+  font-size: var(--fs-label-sm);
+  letter-spacing: var(--track-label, 1px);
+  color: var(--dim);
+}
+
+/* How far through the run this leaves you — the one piece of the question
+   screen's top bar that's worth keeping between questions. */
+.verdict__progress {
+  font-family: var(--font-pixel);
+  font-size: var(--fs-label-xs);
+  letter-spacing: var(--track-label, 1px);
+  color: var(--dim);
 }
 
 /* ---- Entrance: each piece arrives just after the one above it ---- */
@@ -1676,10 +2138,10 @@ ol {
 .screen--verdict.is-active .verdict__mark {
   animation: mark-in 520ms cubic-bezier(0.18, 1.3, 0.4, 1) both;
 }
-#screen-correct.is-active .verdict__burst {
+#screen-verdict.is-right.is-active .verdict__burst {
   animation: burst 620ms ease-out 80ms both;
 }
-#screen-wrong.is-active .verdict__word {
+#screen-verdict.is-wrong.is-active .verdict__word {
   animation: glitch 360ms steps(2, end) 120ms 2;
 }
 .screen--verdict.is-active .points {
@@ -1699,7 +2161,7 @@ ol {
 .screen--verdict.is-active .verdict__word {
   animation-fill-mode: both;
 }
-#screen-correct.is-active .verdict__word {
+#screen-verdict.is-right.is-active .verdict__word {
   animation: glow-breathe 2.4s ease-in-out 600ms infinite;
 }
 
@@ -1708,11 +2170,10 @@ ol {
 /* "══ GAME COMPLETE ══" style headers */
 .banner {
   font-family: var(--font-pixel);
-  font-size: clamp(11px, calc(2.1 * var(--cqi)), 22px);
+  font-size: var(--fs-head-sm);
   line-height: 1.5;
   letter-spacing: 1px;
-  color: var(--green);
-  text-shadow: var(--glow-green);
+  color: var(--white);       /* a screen title: hierarchy, not an accent */
 }
 
 .results {
@@ -1763,7 +2224,7 @@ ol {
 .chart__value,
 .chart__day {
   font-family: var(--font-pixel);
-  font-size: clamp(7px, calc(0.85 * var(--cqi)), 11px);
+  font-size: var(--fs-label-xs);
   letter-spacing: 0;
   color: var(--dim);
 }
@@ -1775,11 +2236,19 @@ ol {
   height: 100%;
   box-shadow: inset 0 0 0 1px rgba(240, 240, 240, 0.07);
 }
+/* A floor the bars stand on, so the week reads as a chart rather than as
+   seven free-floating blocks. */
+.chart__plot {
+  border-bottom: 1px solid rgba(240, 240, 240, 0.28);
+  padding-bottom: 2px;
+}
+/* The week's bars are data, not a verdict, so they're drawn in grey. Only
+   today carries colour — see .chart__col--today below. */
 .chart__bar {
   position: relative;
   width: 100%;
   background: repeating-linear-gradient(
-    to top, var(--green) 0 4px, transparent 4px 6px
+    to top, rgba(240, 240, 240, 0.45) 0 4px, transparent 4px 6px
   );
   transform-origin: bottom;
 }
@@ -1803,15 +2272,17 @@ ol {
 .chart__col--missed .chart__track {
   background: linear-gradient(to top, rgba(240, 240, 240, 0.09) 2px, transparent 2px);
 }
-/* Today stands out in the app's other accent colour */
+/* Today is the one coloured thing in this component. Its labels brighten to
+   white rather than taking a second colour, so the eye still lands on the
+   column without the chart turning into two competing accents. */
 .chart__col--today .chart__bar {
   background: repeating-linear-gradient(
-    to top, var(--pink) 0 4px, transparent 4px 6px
+    to top, var(--accent) 0 4px, transparent 4px 6px
   );
 }
 .chart__col--today .chart__day,
 .chart__col--today .chart__value {
-  color: var(--pink);
+  color: var(--white);
 }
 /* The four headline numbers: large, two per row */
 .kpi-grid {
@@ -1828,30 +2299,29 @@ ol {
   gap: 8px;
   min-width: 0;
   padding: clamp(12px, calc(1.8 * var(--cqi)), 20px);
-  background: #060906;
+  background: #07070a;
   border: 2px solid var(--white);
   text-align: left;
 }
 .kpi-tile__label {
   font-family: var(--font-pixel);
-  font-size: clamp(7px, calc(0.95 * var(--cqi)), 11px);
-  letter-spacing: 1px;
+  font-size: var(--fs-label-xs);
+  letter-spacing: var(--track-label);
   line-height: 1.5;
-  color: var(--dim);
+  color: var(--c-label);
 }
 .kpi-tile__value {
   font-family: var(--font-pixel);
   font-weight: normal;
-  font-size: clamp(22px, calc(3.8 * var(--cqi)), 42px);
+  font-size: var(--fs-figure);
   line-height: 1.1;
-  color: var(--green);
-  text-shadow: var(--glow-green);
-  overflow-wrap: anywhere;
+  color: var(--accent);
+  overflow-wrap: normal;
 }
 /* Fine print under a number: "of 12 played", "DAYS" */
 .kpi-tile__note {
   min-height: 1em;
-  font-size: clamp(12px, calc(1.3 * var(--cqi)), 16px);
+  font-size: var(--fs-text-xs);
   letter-spacing: 1px;
   color: var(--dim);
 }
@@ -1874,29 +2344,29 @@ ol {
 .record-list li:last-child { border-bottom: 0; padding-bottom: 2px; }
 .record-list span {
   font-family: var(--font-pixel);
-  font-size: clamp(7px, calc(0.95 * var(--cqi)), 11px);
-  letter-spacing: 1px;
+  font-size: var(--fs-label-xs);
+  letter-spacing: var(--track-label);
   line-height: 1.6;
-  color: var(--dim);
+  color: var(--c-label);
 }
 .record-list b {
   flex: none;
   font-weight: normal;
-  font-size: clamp(16px, calc(2 * var(--cqi)), 24px);
-  letter-spacing: 1px;
+  font-size: var(--fs-text-lg);
+  letter-spacing: var(--track-value);
   color: var(--white);
 }
 
 .chart__foot {
   margin-top: 12px;
   font-family: var(--font-pixel);
-  font-size: clamp(8px, calc(1.1 * var(--cqi)), 13px);
+  font-size: var(--fs-label-sm);
   letter-spacing: 1px;
   color: var(--dim);
 }
 .chart__foot b {
   font-weight: normal;
-  color: var(--green);
+  color: var(--white);
 }
 
 /* The bars grow up out of the floor, left to right */
@@ -1918,14 +2388,12 @@ ol {
 
 .stats-streakline {
   font-family: var(--font-pixel);
-  font-size: clamp(10px, calc(1.3 * var(--cqi)), 15px);
+  font-size: var(--fs-label-md);
   letter-spacing: 1px;
-  color: var(--pink);
-  text-shadow: var(--glow-pink);
+  color: var(--accent);
 }
 .stats-empty {
-  font-size: clamp(15px, calc(1.7 * var(--cqi)), 20px);
-  color: var(--dim);
+  font-size: var(--fs-text-md);
 }
 .results__list {
   display: flex;
@@ -1946,38 +2414,76 @@ ol {
 }
 .results__row dt {
   font-family: var(--font-pixel);
-  font-size: clamp(8px, calc(1.1 * var(--cqi)), 13px);
+  font-size: var(--fs-label-sm);
   letter-spacing: 1px;
   color: var(--dim);
 }
 .results__row dd {
-  font-size: clamp(20px, calc(2.6 * var(--cqi)), 32px);
-  letter-spacing: 2px;
+  font-size: var(--fs-text-2xl);
+  letter-spacing: var(--track-value);
   color: var(--white);
+  text-shadow: 0 0 8px rgba(240, 240, 240, 0.12);
+}
+/* The score is THE figure on this screen; the "/ 50" beside it recedes */
+.results__row:first-child dd {
+  color: var(--dim);
+}
+.results__row:first-child dd b {
+  font-size: 1.9em;
+  line-height: 1;
+  text-shadow: var(--glow-accent);
 }
 .results__row dd b {
   font-weight: normal;
-  color: var(--green);
+  color: var(--c-right);
 }
 .results__rank b {
-  color: var(--pink);
+  color: var(--primary);
+  text-shadow: var(--glow-primary);
+}
+.results__rank i {
+  font-style: normal;
+}
+/* Nothing to rank (a guest, or a preview): the frame around the number
+   would be claiming a position that doesn't exist. */
+.results__rank:has(b:empty) i,
+.results__row--unranked .results__rank i {
+  display: none;
 }
 
+/* A panel, not a footnote: this is the only place a run can be lost, so it
+   looks like something to act on rather than something to read past. */
 .results-guest {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   text-align: center;
+}
+.notice {
+  width: 100%;
+  padding: 26px clamp(16px, calc(2.6 * var(--cqi)), 28px) 18px;
+}
+.notice__text {
+  margin: 0;
+  font-size: var(--fs-text-md);
+  line-height: 1.45;
+  color: var(--white);
+}
+.notice .btn {
+  align-self: stretch;
 }
 .results-guest .cta__note {
   margin: 0;
 }
 .results-guest__saved {
   font-family: var(--font-pixel);
-  font-size: clamp(9px, calc(1.1 * var(--cqi)), 12px);
+  font-size: var(--fs-label-sm);
   letter-spacing: 1px;
-  color: var(--green);
+  color: var(--accent);
+}
+.results-guest__saved--failed {
+  color: var(--wrong);
 }
 
 /* Each row slides in after the one above */
@@ -1987,32 +2493,34 @@ ol {
 #screen-results.is-active .results__row:nth-child(3) { animation: rise-in 220ms ease-out 140ms both; }
 #screen-results.is-active .btn         { animation: rise-in 220ms ease-out 190ms both; }
 
-/* --- Leaderboard --- */
+/* --- Leaderboard ---
+   The three tabs are one control, not three buttons: they share a single
+   outline and sit flush, so picking between them doesn't look like
+   picking between three actions. */
 .tabs {
-  display: flex;
-  gap: clamp(6px, calc(1.2 * var(--cqi)), 10px);
-  justify-content: center;
-  flex-wrap: wrap;
+  display: inline-flex;
+  align-self: center;
+  border: 2px solid var(--dim);
 }
 .tab {
-  padding: 10px clamp(10px, calc(2 * var(--cqi)), 18px);
+  padding: 10px clamp(12px, calc(2.2 * var(--cqi)), 20px);
   font-family: var(--font-pixel);
-  font-size: clamp(8px, calc(1.1 * var(--cqi)), 13px);
-  letter-spacing: 1px;
+  font-size: var(--fs-label-sm);
+  letter-spacing: var(--track-label);
   color: var(--dim);
   background: transparent;
-  border: 2px solid var(--dim);
-  transition: color 140ms, border-color 140ms, transform 140ms;
+  border: 0;
+  transition: color 140ms, background 140ms;
+}
+.tab + .tab {
+  border-left: 2px solid var(--dim);
 }
 .tab:hover {
   color: var(--white);
-  border-color: var(--white);
-  transform: translateY(-2px);
 }
 .tab.is-selected {
   color: #000;
-  background: var(--green);
-  border-color: var(--green);
+  background: var(--primary);
 }
 
 /* Caps the whole leaderboard SCREEN at the available height, so a long
@@ -2021,11 +2529,20 @@ ol {
    but with enough players it slightly overshot and caused a second,
    outer scrollbar.) */
 #screen-leaderboard.is-active {
+  height: 100%;
   max-height: 100%;
 }
+/* The column always fills the glass, so the heading and tabs sit in the same
+   place on Today, Weekly and All time. They used to be centred as a block, so
+   a short list pulled them down the screen and a long one pushed them up.
+   Now only the list under the tabs flexes, and it scrolls. */
 #screen-leaderboard .stack {
+  height: 100%;
   min-height: 0;   /* lets the flex column below shrink instead of overflow */
 }
+#screen-leaderboard .banner,
+#screen-leaderboard .tabs,
+#screen-leaderboard .btn { flex: 0 0 auto; }
 
 .board {
   width: 100%;
@@ -2033,10 +2550,17 @@ ol {
   min-height: 0;   /* without this a flex item won't shrink below its content */
   overflow-y: auto;
 }
+/* Every empty state reads the same way: centred, quiet, a little airier */
+.board__empty,
+.stats-empty,
+.top3__empty {
+  color: var(--c-label);
+  line-height: 1.5;
+  text-align: center;
+}
 .board__empty {
   padding: 18px 0;
-  font-size: clamp(18px, calc(2 * var(--cqi)), 24px);
-  color: var(--dim);
+  font-size: var(--fs-text-xl);
 }
 
 /* Rank column, then name on the left, then the numbers on the right */
@@ -2048,13 +2572,14 @@ ol {
   text-align: center;
   color: var(--dim);
 }
-/* The top three rows are green all the way across; the signed-in player's
-   own row is pink, and wins when the two coincide. */
-.table .is-top3 td {
-  color: var(--green);
+/* The top three are marked on the rank alone — a whole row of colour reads
+   as a state, and "came third" isn't one. The signed-in player's own row
+   is the exception: that one is worth finding at a glance. */
+.table .is-top3 td.rank {
+  color: var(--accent);
 }
 .table .is-top3 td.rank {
-  text-shadow: var(--glow-green);
+  text-shadow: none;    /* too small for a glow to read as anything but blur */
 }
 .table td:nth-child(2) {
   text-transform: uppercase;      /* names look the same however they're typed */
@@ -2070,10 +2595,10 @@ ol {
 }
 .table .is-me td,
 .table .is-me td.rank {
-  color: var(--pink);
+  color: var(--primary);
 }
 .table .is-me td.rank {
-  text-shadow: var(--glow-pink);
+  text-shadow: none;
 }
 
 #screen-leaderboard.is-active .banner { animation: rise-in 220ms ease-out both; }
@@ -2089,11 +2614,11 @@ ol {
   transform: translateX(-50%);
   padding: 5px 12px;
   font-family: var(--font-pixel);
-  font-size: clamp(7px, calc(0.9 * var(--cqi)), 11px);
+  font-size: var(--fs-label-xs);
   letter-spacing: 1px;
   white-space: nowrap;
   color: #000;
-  background: var(--pink);
+  background: var(--primary);
 }
 
 /* While a banner is showing, keep the bottom of every screen clear of it
@@ -2105,18 +2630,19 @@ ol {
 /* --- "Already played today" screen --- */
 .played__score {
   font-family: var(--font-pixel);
-  font-size: clamp(14px, calc(2.2 * var(--cqi)), 24px);
+  font-size: var(--fs-head-md);
   line-height: 1.5;
-  color: var(--green);
+  color: var(--c-right);
+  text-shadow: var(--glow-accent);
 }
 .played__time {
-  font-size: clamp(20px, calc(2.4 * var(--cqi)), 28px);
-  letter-spacing: 2px;
+  font-size: var(--fs-text-2xl);
+  letter-spacing: var(--track-value);
   color: var(--white);
 }
 .played__note {
   margin-top: 6px;
-  font-size: clamp(16px, calc(1.9 * var(--cqi)), 22px);
+  font-size: var(--fs-text-lg);
   color: var(--dim);
 }
 
@@ -2144,7 +2670,7 @@ ol {
   gap: 10px;
 }
 .top3__foot > .onboard__count {
-  font-size: clamp(14px, calc(1.6 * var(--cqi)), 20px);
+  font-size: var(--fs-text-sm);
   letter-spacing: 1px;
 }
 .top3__list {
@@ -2158,7 +2684,6 @@ ol {
   align-items: center;
   gap: 12px;
   padding: 1px 4px;
-  font-size: clamp(17px, calc(2.1 * var(--cqi)), 28px);
   text-align: left;
 }
 .top3__row + .top3__row {
@@ -2169,10 +2694,12 @@ ol {
 .top3__rank {
   text-align: center;
 }
-.top3__row.is-top3 { color: var(--green); }
-.top3__row.is-top3 .top3__rank { text-shadow: var(--glow-green); }
-.top3__row.is-me { color: var(--pink); }
-.top3__row.is-me .top3__rank { text-shadow: var(--glow-pink); }
+/* Every row in this panel is a top-three row, so colouring them all says
+   nothing — the rank digit carries it, and the rows stay readable white.
+   Your own row is the one thing worth picking out. */
+.top3__row.is-top3 .top3__rank { color: var(--accent); }
+.top3__row.is-me { color: var(--primary); }
+.top3__row.is-me .top3__rank { color: var(--primary); }
 .top3__name {
   text-transform: uppercase;      /* same as the full leaderboard, however the name was typed */
   overflow: hidden;
@@ -2183,8 +2710,7 @@ ol {
   color: inherit;
 }
 .top3__empty {
-  font-size: 20px;
-  color: var(--dim);
+  font-size: var(--fs-text-md);
 }
 
 /* --- Full data table (leaderboard screen, later steps) --- */
@@ -2192,16 +2718,33 @@ ol {
   width: 100%;
   border-collapse: collapse;
   font-family: var(--font-body);
-  font-size: 22px;
+  font-size: var(--fs-body);
 }
 .table th {
+  position: sticky;      /* a long board keeps its column headings */
+  top: 0;
+  z-index: 1;
   font-family: var(--font-pixel);
-  font-size: 9px;
+  font-size: var(--fs-label-sm);
   font-weight: normal;
-  color: var(--dim);
+  letter-spacing: var(--track-label);
+  color: var(--c-label);
   text-align: left;
-  padding: 6px 4px;
+  padding: 8px 4px;
+  background: var(--screen-bg);
   border-bottom: 2px solid var(--white);
+}
+
+/* "YOU" beside your own name — the marker colour alone can't carry */
+.board__you {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 5px;
+  font-size: 0.8em;
+  letter-spacing: 1px;
+  color: #000;
+  background: var(--primary);
+  vertical-align: middle;
 }
 .table td {
   padding: 4px;
@@ -2304,8 +2847,8 @@ ol {
 
 /* Slow pulse on the glow once CORRECT has settled */
 @keyframes glow-breathe {
-  0%, 100% { text-shadow: 0 0 10px rgba(57, 255, 20, 0.5), 0 0 24px rgba(57, 255, 20, 0.25); }
-  50%      { text-shadow: 0 0 16px rgba(57, 255, 20, 0.75), 0 0 40px rgba(57, 255, 20, 0.4); }
+  0%, 100% { text-shadow: 0 0 10px rgba(131, 207, 20, 0.5), 0 0 24px rgba(131, 207, 20, 0.25); }
+  50%      { text-shadow: 0 0 16px rgba(131, 207, 20, 0.75), 0 0 40px rgba(131, 207, 20, 0.4); }
 }
 
 /* A number that just changed gives a small kick */
@@ -2326,7 +2869,10 @@ ol {
   90%      { transform: translate(2px, 0); }
 }
 
-/* Respect users who prefer less motion */
+/* Respect users who prefer less motion.
+   This covers the entrances and the verdict screen's punch, spin, burst and
+   glitch as well as the ambient flicker — those are the loudest motion in
+   the app, and leaving them running made the setting close to meaningless. */
 @media (prefers-reduced-motion: reduce) {
   .crt,
   .blink,
@@ -2334,7 +2880,31 @@ ol {
   .deco,
   .boot__dots i,
   .crt__stars::after,
-  .screen.is-shaking {
+  .screen.is-shaking,
+  .crt__flash.is-active,
+  .screen--verdict.is-active .verdict,
+  .screen--verdict.is-active .verdict__mark,
+  .screen--verdict.is-active .points,
+  .screen--verdict.is-active .reveal,
+  .screen--verdict.is-active .total,
+  .screen--verdict.is-active .btn,
+  #screen-verdict.is-right.is-active .verdict__burst,
+  #screen-verdict.is-right.is-active .verdict__word,
+  #screen-verdict.is-wrong.is-active .verdict__word,
+  #screen-question.is-active .qbar,
+  #screen-question.is-active .question,
+  #screen-question.is-active .q-image,
+  #screen-question.is-active .q-media,
+  #screen-question.is-active .field,
+  #screen-question.is-active .option,
+  #screen-results.is-active .banner,
+  #screen-results.is-active .results__row,
+  #screen-results.is-active .btn,
+  #screen-leaderboard.is-active .banner,
+  #screen-leaderboard.is-active .tabs,
+  #screen-leaderboard.is-active .board,
+  .total b.is-popped,
+  .hint {
     animation: none;
   }
   /* The bars still need their height, so they land instead of growing */
@@ -2352,16 +2922,15 @@ ol {
    coloured border, and the whole shape extruded down-right in a darker
    shade so it reads as a solid 3D block. Drawn as a small PNG, so it stays
    sharp and needs no extra files.
-     light blue — normal browsing
-     green      — anything clickable
-     pink       — the sound toggle and the leaderboard tabs
+   One arrow throughout: colour now means right / wrong / interactive, so
+   a cursor that also changes colour would be a fourth meaning for it.
    Phones and tablets have no pointer, so these are desktop-only.
    ========================================================================= */
 @media (hover: hover) and (pointer: fine) {
   :root {
     --cursor-blue:  url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACMAAAAjCAYAAAAe2bNZAAAA3ElEQVR42s3XwQ3CMBBE0fRHKVAGJ0qgFe7UQwdGPiAhC3t31jO7WPI1efzYiTluz1f7nkflGDHn+6OVYz6jtNAMU1JoxJQWsjCphWaYkkJeTEohC5NaCMVIC3kxKYWiGEkhFCMttIuhFopiJIVYGEqhXQy1EBuzVYiFoRRSYUKF2JitQmoMVCj6OUDnX2FchdAjhOexzObpcm3pmH7T1QwfyMdf7EXJMf1C0jPzasH9euZ9IoVomFVmWaHV6rcwni1t7qJxoAsOxdBAaNFZYfmfQOud4trSFSDrOm/M9UAzFbSgHQAAAABJRU5ErkJggg==") 0 0, auto;
-    --cursor-green: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACMAAAAjCAYAAAAe2bNZAAAA20lEQVR42s3XMQ7CMBBE0fQUNPRcgAtwR87FtYxcICEr9u6sZ3ax5DZ5/NiJOZ7t1n7nUTlGzON9beWY7ygtNMOUFBoxpYUsTGqhGaakkBeTUsjCpBZCMdJCXkxKoShGUgjFSAvtYqiFohhJIRaGUmgXQy3ExmwVYmEohVSYUCE2ZquQGgMVin4O0PlXGFch9AjheSyzeX9dWjqm33Q1wwfy8Rd7UXJMv5D0zLxacGfPvE+kEA2zyiwrtFr9Fsazpc1dNA50waEYGggtOiss/xNovVNcW7oCZF3nAyZTP3hQ/gMbAAAAAElFTkSuQmCC") 0 0, pointer;
-    --cursor-pink:  url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACMAAAAjCAYAAAAe2bNZAAAA3ElEQVR42s3XwQ3CMBBE0ZTBnTNN0Ad9UAR10ZaRD0jIYO/OemYXS74mjx87MUe73NvnPCrHiHmeb60e8x6VhWaYkkJfmMpCFia10BRTUciLSSlkYjILoRhpITcmo1AUIykEY5SFdjHUQmGMohALQym0jWEWYmO2CtEwjEIqTKgQHbNTSI2BCkU/B+j8K4yrEHqE8DyW2Xycri0d02+6muED+fiLvSg5pl9IemZeLbhfz7xPpBANs8osK7Ra/SbGsaXNXTQOdMGhGBoILTorLP8TaL1TXFu6AmRd5wWle5wSP6MNTAAAAABJRU5ErkJggg==") 0 0, pointer;
+    /* the same arrow, but with the browser's pointer as its fallback */
+    --cursor-press: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACMAAAAjCAYAAAAe2bNZAAAA3ElEQVR42s3XwQ3CMBBE0fRHKVAGJ0qgFe7UQwdGPiAhC3t31jO7WPI1efzYiTluz1f7nkflGDHn+6OVYz6jtNAMU1JoxJQWsjCphWaYkkJeTEohC5NaCMVIC3kxKYWiGEkhFCMttIuhFopiJIVYGEqhXQy1EBuzVYiFoRRSYUKF2JitQmoMVCj6OUDnX2FchdAjhOexzObpcm3pmH7T1QwfyMdf7EXJMf1C0jPzasH9euZ9IoVomFVmWaHV6rcwni1t7qJxoAsOxdBAaNFZYfmfQOud4trSFSDrOm/M9UAzFbSgHQAAAABJRU5ErkJggg==") 0 0, pointer;
   }
 
   body,
@@ -2369,19 +2938,17 @@ ol {
     cursor: var(--cursor-blue);
   }
 
-  /* Anything you can press turns the border green */
+  /* One arrow for everything you can press. (It used to change colour per
+     control, which split attention and no longer matches the palette: the
+     colours now mean right / wrong / interactive, not "this is a tab".) */
   .btn,
   .option,
   .icon-btn,
   [data-home],
-  button {
-    cursor: var(--cursor-green);
-  }
-
-  /* Controls that sit outside the main flow get the pink border */
   .tab,
-  .sound-toggle {
-    cursor: var(--cursor-pink);
+  .sound-toggle,
+  button {
+    cursor: var(--cursor-press);
   }
 
   /* Typing still gets a normal text caret */
@@ -2424,9 +2991,6 @@ ol {
   }
   .tv__bezel {
     padding: 12px;
-  }
-  .tv__brand {
-    display: none;
   }
 }
 
@@ -2492,21 +3056,10 @@ ol {
     gap: 12px;
     padding: 12px 6px 14px;
   }
-  .sticker-tape {
-    padding: 4px 9px 3px;
-    font-size: 7px;
-  }
-  .sticker-tape small {
-    font-size: 12px;
-  }
-  .sticker-dot {
-    width: 34px;
-    height: 34px;
-    font-size: 5px;
-  }
-  .sticker-dot--star::before {
-    width: 16px;
-    height: 16px;
+  /* The whole bottom-left pair scales off this one size */
+  .tv__stickers {
+    left: 6px;
+    font-size: 14px;
   }
   .tv__knobs {
     gap: 12px;
@@ -2531,11 +3084,14 @@ ol {
      the corner buttons so the rule always falls beneath them. */
   #screen-question .qbar {
     justify-content: flex-start;
-    gap: 14px;
+    gap: 12px;
     min-height: 38px;
   }
+  /* The dots stay: how far through the run you are is the one thing the
+     top bar is for. They just tighten up. */
   #screen-question .qbar__dots {
-    display: none;
+    letter-spacing: 3px;
+    font-size: var(--fs-label-xs);
   }
 
   /* Phone only: the onboarding/home screen's content (title, CTAs, the
@@ -2584,8 +3140,9 @@ ol {
   .options {
     grid-template-columns: 1fr;
   }
-  .title {
-    font-size: clamp(22px, calc(8.4 * var(--cqi)), 44px);
+  :root,
+  .crt {
+    --fs-display: clamp(22px, calc(8.4 * var(--cqi)), 44px);
   }
 }
 
@@ -2611,31 +3168,17 @@ ol {
     gap: 6px;
     margin-bottom: 0;
   }
-  .title {
-    font-size: clamp(24px, calc(6 * var(--cqi)), 40px);
+  :root,
+  .crt {
+    --fs-display: clamp(24px, calc(6 * var(--cqi)), 40px);
   }
   .btn {
     padding: 12px 14px;
   }
 }
 
-/* =========================================================================
-   Laptop / tablet: Geist Pixel runs bigger than the font it replaced, so
-   body text steps down a notch (phones get their own step at the end of the file).
-   ========================================================================= */
-@media (min-width: 768px) {
-  body            { font-size: 18px; }
-  .table          { font-size: 18px; }
-  .input          { font-size: clamp(18px, calc(2.2 * var(--cqi)), 28px); }
-  .option         { font-size: clamp(15px, calc(1.75 * var(--cqi)), 22px); }
-  .question       { font-size: clamp(17px, calc(2.55 * var(--cqi)), 27px); }
-  .question--long { font-size: clamp(15px, calc(2.05 * var(--cqi)), 22px); }
-  .info-scroll p  { font-size: clamp(13px, calc(1.4 * var(--cqi)), 17px); }
-  .hint__text     { font-size: clamp(12px, calc(1.4 * var(--cqi)), 17px); }
-  .boot__status   { font-size: clamp(17px, calc(1.9 * var(--cqi)), 24px); }
-}
-/* (was @container (min-width: 700px)) */
-:where(.crt[data-cw~="min700"]) .question--xlong { font-size: clamp(14px, calc(1.7 * var(--cqi)), 18px); }
+/* Laptop / tablet and phones used to re-declare a dozen font sizes here.
+   Both steps now live on the scale itself, at the top of the file. */
 
 
 /* =========================================================================
@@ -2661,35 +3204,16 @@ ol {
   margin-top: clamp(6px, calc(1 * var(--cqi)), 12px);
 }
 
-/* Phones: the same step down, a couple of pixels off each size */
-@media (max-width: 767px) {
-  body            { font-size: 20px; }
-  .table          { font-size: 20px; }
-  .input          { font-size: clamp(20px, calc(2.8 * var(--cqi)), 30px); }
-  .option         { font-size: clamp(17px, calc(2.2 * var(--cqi)), 24px); }
-  .question       { font-size: clamp(18px, calc(3.2 * var(--cqi)), 30px); }
-  .question--long { font-size: clamp(16px, calc(2.6 * var(--cqi)), 24px); }
-  .info-scroll p  { font-size: clamp(15px, calc(1.8 * var(--cqi)), 18px); }
-  .hint__text     { font-size: clamp(14px, calc(1.7 * var(--cqi)), 19px); }
-  .boot__status   { font-size: clamp(18px, calc(2.4 * var(--cqi)), 26px); }
-}
-
 /* The answer box types at the same size as the question above it, following
    the question's own length steps (long, then very long on wide screens). */
-@media (min-width: 768px) {
-  #screen-question .input                                   { font-size: clamp(17px, calc(2.55 * var(--cqi)), 27px); }
-  #screen-question:has(.question--long) .input              { font-size: clamp(15px, calc(2.05 * var(--cqi)), 22px); }
-}
-@media (max-width: 767px) {
-  #screen-question .input                                   { font-size: clamp(18px, calc(3.2 * var(--cqi)), 30px); }
-  #screen-question:has(.question--long) .input              { font-size: clamp(16px, calc(2.6 * var(--cqi)), 24px); }
-}
+#screen-question .input                      { font-size: var(--fs-question); }
+#screen-question:has(.question--long) .input { font-size: var(--fs-question-long); }
 /* (was @container (min-width: 700px)) */
-:where(.crt[data-cw~="min700"]) #screen-question:has(.question--xlong) .input { font-size: clamp(14px, calc(1.7 * var(--cqi)), 18px); }
+:where(.crt[data-cw~="min700"]) #screen-question:has(.question--xlong) .input { font-size: var(--fs-question-xlong); }
 
 
 /* =========================================================================
-   Answer review: the day's three questions, each with its answer folded away
+   Answer review: the day's questions, each with its answer folded away
    ========================================================================= */
 .review-slot {
   width: 100%;
@@ -2699,26 +3223,26 @@ ol {
   padding: 22px clamp(14px, calc(2.4 * var(--cqi)), 24px) 6px;
 }
 .review.frame::before {
-  background: var(--green);
+  background: var(--white);
 }
 .review__heading {
   margin: 0 0 6px;
   font-family: var(--font-pixel);
-  font-size: clamp(9px, calc(1.1 * var(--cqi)), 13px);
+  font-size: var(--fs-label-sm);
   font-weight: normal;
   letter-spacing: 1px;
   line-height: 1.5;
-  color: var(--green);
+  color: var(--white);
 }
 .review__intro {
   margin: 0 0 8px;
-  font-size: clamp(14px, calc(1.5 * var(--cqi)), 18px);
+  font-size: var(--fs-text-sm);
   line-height: 1.35;
   color: var(--dim);
 }
 .review__item {
   padding: 12px 0 14px;
-  border-top: 1px dashed rgba(57, 255, 20, 0.35);
+  border-top: 1px dashed rgba(240, 240, 240, 0.18);
 }
 .review__q {
   display: grid;
@@ -2733,14 +3257,14 @@ ol {
   cursor: pointer;
 }
 .review__q:focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--primary);
   outline-offset: 4px;
 }
 .review__label {
   display: block;
   margin: 0 0 6px;
   font-family: var(--font-pixel);
-  font-size: clamp(8px, calc(0.95 * var(--cqi)), 11px);
+  font-size: var(--fs-label-xs);
   letter-spacing: 1px;
   color: var(--dim);
 }
@@ -2754,7 +3278,7 @@ ol {
 }
 .review__question {
   margin: 0;
-  font-size: clamp(16px, calc(1.9 * var(--cqi)), 22px);
+  font-size: var(--fs-text-lg);
   line-height: 1.45;
   color: var(--white);
 }
@@ -2762,8 +3286,8 @@ ol {
   width: clamp(11px, calc(1.3 * var(--cqi)), 15px);
   height: clamp(11px, calc(1.3 * var(--cqi)), 15px);
   margin: -5px 6px 0 0;
-  border-right: 3px solid var(--green);
-  border-bottom: 3px solid var(--green);
+  border-right: 3px solid var(--primary);
+  border-bottom: 3px solid var(--primary);
   transform: rotate(45deg);
   transition: transform 220ms ease, margin 220ms ease;
 }
@@ -2803,9 +3327,9 @@ ol {
 }
 .review__answer {
   margin: 0;
-  font-size: clamp(16px, calc(1.9 * var(--cqi)), 22px);
+  font-size: var(--fs-text-lg);
   line-height: 1.45;
-  color: var(--green);
+  color: var(--c-right);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2819,7 +3343,7 @@ ol {
 /* Countdown on the "already played" card */
 .played__note b {
   font-weight: normal;
-  color: var(--green);
+  color: var(--white);
   letter-spacing: 1px;
 }
 
@@ -2830,15 +3354,24 @@ ol {
   font-family: var(--font-pixel);
 }
 .table td {
-  font-size: clamp(10px, calc(1.25 * var(--cqi)), 14px);
+  font-size: var(--fs-board);
+  letter-spacing: 0.5px;
 }
 .top3__row {
-  font-size: clamp(10px, calc(1.35 * var(--cqi)), 15px);
+  font-size: var(--fs-board);
   line-height: 1.8;
 }
-@media (max-width: 767px) {
-  .table td   { font-size: clamp(10px, calc(3 * var(--cqi)), 13px); }
-  .top3__row  { font-size: clamp(10px, calc(3.1 * var(--cqi)), 13px); }
+/* Figures line up column to column, and read as figures, not words */
+.table td:nth-child(3),
+.table td:nth-child(4),
+.top3__pts {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--track-value);
+}
+.table td.rank,
+.top3__rank {
+  font-family: var(--font-pixel);
+  font-size: 0.8em;
 }
 
 /* Tighter column padding so more of each name fits; anything still too long
@@ -2908,8 +3441,8 @@ ol {
 }
 .zoom-btn:hover,
 .zoom-btn:focus-visible {
-  color: var(--green);
-  box-shadow: inset 0 0 0 1px var(--green);
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
 .zoom-btn[hidden] { display: none; }
 @media (pointer: coarse) {
@@ -2954,8 +3487,8 @@ ol {
 }
 .lightbox__close:hover,
 .lightbox__close:focus-visible {
-  color: var(--green);
-  box-shadow: inset 0 0 0 2px var(--green);
+  color: var(--primary);
+  box-shadow: inset 0 0 0 2px var(--primary);
 }
 @keyframes lightbox-in {
   from { opacity: 0; }
@@ -2964,3 +3497,11 @@ ol {
 @media (prefers-reduced-motion: reduce) {
   .lightbox { animation: none; }
 }
+
+
+/* The "9. POLISH" block that used to sit here — a second pass of state
+   colours, tracking and headings laid over the rules above — has been folded
+   into those rules. Each component now says everything about itself in one
+   place, so there is no second cascade to read before you know what a thing
+   looks like. The tokens it defined (--c-right, --track-label and the rest)
+   live in section 1 with the rest of the variables. */
