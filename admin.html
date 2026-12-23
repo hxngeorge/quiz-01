@@ -517,6 +517,29 @@
     /* Bar charts are drawn at a fixed 320-unit width; stretching them across
        a wide card blows the labels up, so they stop at their natural size. */
     .chart-card svg { max-width: 420px; width: 100%; }
+    /* The score spread has two charts (overall, then per question); it takes
+       two columns and sets them side by side, so it stops being the tallest
+       card in the grid. */
+    .chart-card--wide { grid-column: span 2; }
+    .chart-card--wide #chart-spread {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+      gap: 14px 32px;
+      align-items: start;
+    }
+    .spread__qs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px 24px;
+    }
+    .spread__q { min-width: 0; }
+    .spread__foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; }
+    .chart-card--wide .chart-sub { margin-bottom: 14px; }
+    .chart-card--wide #chart-spread .chart-empty { grid-column: 1 / -1; }
+    @media (max-width: 760px) {
+      .chart-card--wide { grid-column: auto; }
+      .chart-card--wide #chart-spread { grid-template-columns: 1fr; }
+    }
     .chart-card {
       border: 1px solid var(--line-soft);
       border-radius: 10px;
@@ -887,7 +910,7 @@
           <div id="chart-difficulty"><p class="chart-empty">Loading&hellip;</p></div>
         </div>
 
-        <div class="chart-card">
+        <div class="chart-card chart-card--wide">
           <p class="chart-title" id="spread-title">TODAY&rsquo;S SCORE SPREAD</p>
           <p class="chart-sub" id="spread-sub">How today&rsquo;s players did overall, then question by question. Guests included.</p>
           <div id="chart-spread"><p class="chart-empty">Loading&hellip;</p></div>
