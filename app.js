@@ -38,6 +38,7 @@ const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;   // the quiz day runs on India time
 const KEY_INFO_SEEN = "quizInfoSeen";   // has this device ever closed the "how to play" popup
 const KEY_HAS_ACCOUNT = "quizSignedIn"; // has anyone ever signed in on this device (see ensureAuth)
 const KEY_DEVICE_ID = "quizDeviceId";   // a random, anonymous id — see RUN TRACKING
+const KEY_RUN = "quizRun_";             // + today's date — a run left part-done
 
 
 /* =========================================================================
@@ -74,7 +75,14 @@ const state = {
 
   imagesPending: null, // while today's pictures are still downloading: a promise
   preloaded: [],       // keeps the downloaded pictures alive in memory
-  starting: false      // true while a quiz is being set up (blocks double starts)
+  starting: false,     // true while a quiz is being set up (blocks double starts)
+
+  // A run in progress. These three are what gets written to storage after
+  // every move, so a refresh or a quit can put the player back where they
+  // were — see THE RUN IN PROGRESS.
+  inRun: false,        // a run is under way (not finished, not given up on)
+  runPhase: "question",// "question" or "verdict" — which of the two is showing
+  runVerdict: null     // enough to redraw the verdict screen, while it's up
 };
 
 
@@ -168,7 +176,13 @@ const MOCK_ALLTIME = [
  * is just "one answer, one number" (the sample questions) is a single part.
  */
 function partsOf(question) {
-  return question.parts || [{ answers: question.answers, points: question.points }];
+  // Cached on the question, so repeat calls hand back the SAME part objects.
+  // A saved run records which parts were missed by their position in this
+  // array, and indexOf can only find them if they don't change identity.
+  if (!question.parts) {
+    question.parts = [{ answers: question.answers, points: question.points }];
+  }
+  return question.parts;
 }
 
 /** The highest score possible today — shown on the results screen. */
@@ -771,12 +785,103 @@ function markPlayedToday(score) {
   if (before && before.points === score.points) score = Object.assign({}, before, score);
   storageSet(KEY_PLAYED + todayKey(), "true");
   storageSet(KEY_SCORE + todayKey(), JSON.stringify(score));
+  // Today is finished, so there is no part-done run left to pick up
+  state.inRun = false;
+  clearRun();
 }
 
 /** Clears today's play so the quiz can be taken again (used by ?reset). */
 function clearTodaysPlay() {
   storageRemove(KEY_PLAYED + todayKey());
   storageRemove(KEY_SCORE + todayKey());
+  clearRun();
+}
+
+
+/* =========================================================================
+   THE RUN IN PROGRESS
+   -------------------------------------------------------------------------
+   Until now a run lived only in memory, so a refresh lost it — and because
+   nothing had been marked played, the whole quiz could then be taken again
+   from question one. The run is now written to this browser's storage after
+   every move, which closes that door and opens a better one: the player can
+   leave and come back.
+
+   Two ways back in, from the same record:
+     • a refresh — the run is still live, so the game goes straight back to
+       the question (or verdict) that was on screen;
+     • QUIT — the run is marked paused, so the front page offers CONTINUE
+       PLAYING instead of LET'S PLAY, and picks up at the same place.
+
+   The record is thrown away when the run is finished (markPlayedToday) and
+   ignored once the day rolls over, since the key carries the date.
+   ========================================================================= */
+
+/**
+ * A short fingerprint of today's questions. If the sheet is edited while
+ * someone is mid-run, the saved position would point into a different quiz
+ * — so a run whose fingerprint no longer matches is dropped rather than
+ * restored onto the wrong questions.
+ */
+function questionsSignature() {
+  const text = state.questions.map(function (q) { return q.text; }).join("|");
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) | 0;
+  return state.questions.length + ":" + hash;
+}
+
+/**
+ * Writes the run as it stands. `extra` overrides any field — used by
+ * pauseRun() to mark it paused and to pin the clock where it stopped.
+ */
+function saveRun(extra) {
+  if (!state.inRun || state.quizMode === "preview") return;
+  const run = Object.assign({
+    v: 1,
+    sig: questionsSignature(),
+    current: state.current,
+    points: state.points,
+    outcomes: (state.outcomes || []).slice(),
+    elapsed: secondsSoFar(),
+    paused: false,
+    phase: state.runPhase,
+    verdict: state.runVerdict
+  }, extra || {});
+  storageSet(KEY_RUN + todayKey(), JSON.stringify(run));
+}
+
+/** Today's part-done run, or null if there isn't a usable one. */
+function savedRun() {
+  const raw = storageGet(KEY_RUN + todayKey());
+  if (!raw) return null;
+  try {
+    const run = JSON.parse(raw);
+    if (run && run.v === 1 && run.sig === questionsSignature() &&
+        run.current >= 0 && run.current < state.questions.length) {
+      return run;
+    }
+  } catch (err) {
+    // Unreadable: treat it as no run rather than breaking the front page
+  }
+  clearRun();
+  return null;
+}
+
+function clearRun() {
+  storageRemove(KEY_RUN + todayKey());
+}
+
+/**
+ * Quitting mid-run. The run is kept rather than discarded, so the front
+ * page can offer to pick it up — and so the questions already answered
+ * can't be played a second time.
+ */
+function pauseRun() {
+  if (!state.inRun) return;
+  // stopClock() has already banked the time; secondsSoFar() would keep
+  // counting past it, so the figure is pinned here.
+  saveRun({ paused: true, elapsed: state.elapsed || secondsSoFar() });
+  state.inRun = false;
 }
 
 
@@ -961,9 +1066,17 @@ function showScreen(id) {
 
   flashScreen();
   playTransitionSound();
+  activateScreen(id);
+}
 
+/**
+ * Puts a screen up with no flash and no sound. Used for the first screen of
+ * a visit — including a run being picked up after a refresh, where there is
+ * nothing on screen yet to transition away from.
+ */
+function activateScreen(id) {
   document.querySelectorAll(".screen").forEach(function (section) {
-    section.classList.toggle("is-active", section === next);
+    section.classList.toggle("is-active", section.id === id);
   });
 
   // Start each screen at the top, in case the last one was scrolled
@@ -1237,7 +1350,7 @@ function holdSignInButtons() {
   SIGN_IN_BUTTONS.forEach(function (id) {
     const btn = document.getElementById(id);
     if (!btn || btn.dataset.label) return;
-    btn.dataset.label = btn.textContent;
+    rememberLabel(btn);
     btn.textContent = "… ONE MOMENT";
     btn.disabled = true;
   });
@@ -1246,10 +1359,23 @@ function releaseSignInButtons() {
   SIGN_IN_BUTTONS.forEach(function (id) {
     const btn = document.getElementById(id);
     if (!btn || !btn.dataset.label) return;
-    btn.textContent = btn.dataset.label;
-    delete btn.dataset.label;
+    restoreLabel(btn);
     btn.disabled = false;
   });
+}
+
+/**
+ * Parks a button's label so a temporary message can take its place, noting
+ * whether it had the drawn play triangle — textContent alone would lose it.
+ */
+function rememberLabel(btn) {
+  btn.dataset.label = btn.textContent;
+  btn.dataset.hadIcon = btn.querySelector(".btn__ico") ? "true" : "";
+}
+function restoreLabel(btn) {
+  setButtonLabel(btn.id, btn.dataset.label, { icon: btn.dataset.hadIcon === "true" });
+  delete btn.dataset.label;
+  delete btn.dataset.hadIcon;
 }
 
 /**
@@ -1302,7 +1428,7 @@ function flashSignInProblem() {
   SIGN_IN_BUTTONS.forEach(function (id) {
     const btn = document.getElementById(id);
     if (!btn || btn.dataset.label) return;
-    btn.dataset.label = btn.textContent;
+    rememberLabel(btn);
     btn.textContent = "✕ COULDN'T SIGN IN — TAP TO RETRY";
   });
   setTimeout(releaseSignInButtons, 3500);
@@ -1379,7 +1505,7 @@ async function claimGuestScoreIfAny(user) {
     if (onResults) {
       state.playerName = entry.name;
       const rows = await loadTodayRows();
-      document.getElementById("result-rank").textContent = rankIn(rows, state.myEntry);
+      setResultRank(rankIn(rows, state.myEntry));
       document.getElementById("results-guest-cta").hidden = true;
       document.getElementById("results-guest-saved").hidden = existing.exists();
     } else {
@@ -1605,13 +1731,11 @@ function openNameModal(options) {
   const input = document.getElementById("name-input");
   input.value = options.suggested || "";
   document.getElementById("name-error").textContent = "";
-  document.getElementById("name-modal").classList.add("is-active");
-  input.focus();
+  openModal("name-modal", input);
 }
 
 function closeNameModal() {
-  const modal = document.getElementById("name-modal");
-  if (modal) modal.classList.remove("is-active");
+  closeModal("name-modal");
 }
 
 /** Validates and saves whatever's in the name box, then updates every
@@ -1806,9 +1930,11 @@ function formatDuration(totalSeconds) {
   return `${Math.floor(totalSeconds / 60)}m ${totalSeconds % 60}s`;
 }
 
-function startClock() {
-  state.startedAt = Date.now();
+/** Starts the clock, optionally already part-way through a resumed run. */
+function startClock(fromSeconds) {
+  state.startedAt = Date.now() - (fromSeconds || 0) * 1000;
   updateClock();
+  clearInterval(state.tickTimer);
   state.tickTimer = setInterval(updateClock, 1000);
 }
 
@@ -1842,6 +1968,9 @@ async function startQuiz() {
     state.points = 0;
     state.elapsed = 0;
     state.outcomes = [];
+    state.inRun = true;
+    state.runPhase = "question";
+    state.runVerdict = null;
 
     // A draft preview is a rehearsal and must not reach the statistics.
     if (state.quizMode !== "preview") recordRunStart();
@@ -1858,8 +1987,60 @@ async function startQuiz() {
   }
 }
 
+/**
+ * Puts a part-done run back on the screen it was left on.
+ *   instant — true on a page load, where there is nothing to flash away
+ *             from; false when CONTINUE PLAYING was pressed.
+ * Returns false if there was no run to pick up.
+ */
+async function resumeQuiz(instant) {
+  const run = savedRun();
+  if (!run || state.starting) return false;
+  state.starting = true;
+
+  try {
+    await waitForImages();
+
+    state.current = run.current;
+    state.points = run.points;
+    state.outcomes = (run.outcomes || []).slice();
+    state.elapsed = 0;
+    state.declined = [];
+    state.inRun = true;
+
+    // recordRunStart() is deliberately NOT called again: this is the same
+    // run carrying on, and starting it afresh would reset how far the
+    // admin's drop-out figures think this player got.
+    document.getElementById("crt").classList.add("is-playing");
+    startClock(run.elapsed || 0);
+
+    const verdict = run.phase === "verdict" ? run.verdict : null;
+    if (verdict) {
+      const question = state.questions[state.current];
+      const parts = partsOf(question);
+      const missed = (verdict.missed || [])
+        .map(function (i) { return parts[i]; })
+        .filter(Boolean);
+      state.lastAnswer = verdict.last || "";
+      // The clock had already stopped if this was the last question
+      if (verdict.isLast) stopClock();
+      showVerdictScreen(verdict.outcome, verdict.earned, question, missed,
+                        verdict.isLast, { restored: true, instant: instant });
+    } else {
+      showQuestion();
+      if (instant) activateScreen("screen-question");
+      else showScreen("screen-question");
+      focusAnswerBox();
+    }
+    return true;
+  } finally {
+    state.starting = false;
+  }
+}
+
 /** Draws the current question, in whichever style it needs. */
 function showQuestion() {
+  cancelAutocorrect();    // nothing from the last question may fire on this one
   const q = state.questions[state.current];
   const total = state.questions.length;
 
@@ -1894,7 +2075,12 @@ function showQuestion() {
   if (q.type === "mcq") {
     textBox.hidden = true;
     mcqBox.hidden = false;
+    // The boxes from the last typed question would otherwise stay in the
+    // page, still holding what was typed, and flip this button to SUBMIT.
+    document.getElementById("answer-inputs").innerHTML = "";
+    clearHints();
     buildOptions(q);
+    updateSubmitButton();      // nothing to type here, so this reads SKIP
   } else {
     mcqBox.hidden = true;
     textBox.hidden = false;
@@ -1902,7 +2088,62 @@ function showQuestion() {
     state.declined = [];
     buildAnswerInputs(partsOf(q).length);
     clearHints();
+    updateSubmitButton();
   }
+
+  // This question is where a refresh should come back to
+  state.runPhase = "question";
+  state.runVerdict = null;
+  state.questionShownAt = Date.now();
+  saveRun();
+}
+
+/**
+ * The button under the answer area is two buttons in one.
+ *
+ * With every box empty there is nothing to submit, and the only thing it
+ * can honestly offer is a way past the question — so it reads SKIP and is
+ * drawn as quietly as the sign-in button on the front page. The moment
+ * anything is typed it becomes the screen's one primary action, SUBMIT.
+ * A multiple-choice question has no box to type in (tapping an option
+ * answers at once), so on those it simply stays SKIP.
+ */
+function updateSubmitButton() {
+  const btn = document.getElementById("btn-submit");
+  if (!btn) return;
+  const typed = Array.prototype.some.call(
+    document.querySelectorAll("#answer-inputs input"),
+    function (input) { return input.value.trim() !== ""; }
+  );
+  btn.classList.toggle("is-skip", !typed);
+  btn.dataset.mode = typed ? "submit" : "skip";
+  setButtonLabel("btn-submit", typed ? "SUBMIT" : "SKIP", { icon: typed });
+}
+
+/**
+ * SKIP: the question is given up on and the game moves straight to the next
+ * one — no verdict screen, no points. It is recorded as "skipped": it moves
+ * the dots and the run forward like any other question, scores nothing, and
+ * is not counted as an answer. There is no way back to it. The answer is
+ * still shown in the review on the results screen, like any other miss.
+ */
+function skipQuestion() {
+  cancelAutocorrect();
+  // A quick double-click would otherwise skip this question and then the
+  // next one before the player has even seen it.
+  if (Date.now() - (state.questionShownAt || 0) < 500) return;
+
+  const isLastQuestion = state.current === state.questions.length - 1;
+  if (isLastQuestion) stopClock();
+
+  state.lastAnswer = "";
+  // Its own result, not "wrong": a skipped question was never answered, and
+  // anything that rewards finishing the quiz by answering (a speed bonus,
+  // say) has to be able to tell the two apart.
+  state.outcomes.push("skipped");
+  if (state.quizMode !== "preview") recordRunProgress(state.outcomes.length);
+
+  advance();
 }
 
 /**
@@ -1972,11 +2213,16 @@ function buildAnswerInputs(count) {
       if (next) next.querySelector("input").focus();
       else submitTypedAnswer();
     });
-    input.addEventListener("input", function () {
+    input.addEventListener("input", function (event) {
       document.getElementById("answer-error").textContent = "";
       // Typing is an answer in itself: the suggestion steps out of the way
       if (slot.classList.contains("has-hint")) dismissHint(slot, "edited");
+      updateSubmitButton();
+      // Every keystroke restarts the wait; a phone keyboard mid-composition
+      // isn't a pause, so that waits for the composition to finish
+      if (!event.isComposing) scheduleAutocorrect(input);
     });
+    input.addEventListener("compositionend", function () { scheduleAutocorrect(input); });
 
     slot.appendChild(input);
     slot.appendChild(buildHintBubble(slot));
@@ -2000,7 +2246,7 @@ function buildHintBubble(slot) {
   const accept = document.createElement("button");
   accept.className = "hint__btn hint__btn--yes";
   accept.type = "button";
-  accept.textContent = "✓";
+  accept.textContent = "USE";
   accept.title = "Use this spelling";
   accept.setAttribute("aria-label", "Use this spelling");
   accept.addEventListener("click", function () { dismissHint(slot, "accepted"); });
@@ -2008,7 +2254,7 @@ function buildHintBubble(slot) {
   const reject = document.createElement("button");
   reject.className = "hint__btn hint__btn--no";
   reject.type = "button";
-  reject.textContent = "✕";
+  reject.textContent = "KEEP";
   reject.title = "Keep what I typed";
   reject.setAttribute("aria-label", "Keep what I typed");
   reject.addEventListener("click", function () { dismissHint(slot, "declined"); });
@@ -2121,6 +2367,13 @@ function buildOptions(question) {
   const letters = ["A", "B", "C", "D"];
   box.innerHTML = "";
 
+  // Two narrow columns can't hold a wordy option without wrapping it to
+  // three lines, so a long set takes one per row instead.
+  const longest = question.options.reduce(function (n, text) {
+    return Math.max(n, String(text).length);
+  }, 0);
+  box.classList.toggle("options--stacked", longest > 12);
+
   question.options.forEach(function (optionText, index) {
     const btn = document.createElement("button");
     btn.className = "option";
@@ -2134,6 +2387,7 @@ function buildOptions(question) {
       playClickSound();
       disableOptions();
       btn.classList.add("is-chosen");     // the picked one stays bright
+      state.lastAnswer = optionText;      // shown back on the verdict screen
       const right = index === question.correct;
       finishQuestion(right ? "right" : "wrong", right ? question.points : 0, []);
     });
@@ -2186,84 +2440,6 @@ function despace(value) {
   return value.replace(/ /g, "");
 }
 
-/* Letters that sit next to each other on a QWERTY keyboard. A letter typed
-   in place of one of its neighbours reads as a slip of the finger; a letter
-   from the other side of the keyboard usually means a different word. */
-const KEY_NEIGHBOURS = {
-  q: "wa",  w: "qeas", e: "wrsd", r: "etdf", t: "ryfg",
-  y: "tugh", u: "yihj", i: "uojk", o: "ipkl", p: "ol",
-  a: "qwsz", s: "qweadzx", d: "wersfxc", f: "ertdgcv", g: "rtyfhvb",
-  h: "tyugjbn", j: "yuihknm", k: "uiojlm", l: "iopk",
-  z: "asx", x: "zasdc", c: "xsdfv", v: "cdfgb", b: "vfghn",
-  n: "bghjm", m: "nhjk"
-};
-
-// "y" counts here because it works as a vowel in spelling, and i/y is one of
-// the commonest confusions in names ("Tokio" for "Tokyo") even though the two
-// keys sit nowhere near each other.
-const VOWELS = "aeiouy";
-
-// Letters that sound alike, so a slip here is about how the word sounds
-// rather than where the fingers were: "musik" for "music", "jiraffe" for
-// "giraffe". These sit nowhere near each other on a keyboard, so without
-// this list a very ordinary phonetic misspelling would be rejected outright.
-const PHONETIC_PAIRS = [["c", "k"], ["c", "s"], ["g", "j"], ["s", "z"]];
-
-/**
- * Would typing `from` where `to` belongs read as a slip rather than a guess?
- * Neighbours are checked both ways round: the list above is written by hand
- * and isn't perfectly symmetrical, but which of the two letters was typed
- * says nothing about how close the keys are.
- */
-function plausibleSwap(from, to) {
-  const near = KEY_NEIGHBOURS;
-  if (near[from] && near[from].indexOf(to) !== -1) return true;
-  if (near[to] && near[to].indexOf(from) !== -1) return true;
-  if (VOWELS.indexOf(from) !== -1 && VOWELS.indexOf(to) !== -1) return true;
-  return PHONETIC_PAIRS.some(function (pair) {
-    return (pair[0] === from && pair[1] === to) || (pair[0] === to && pair[1] === from);
-  });
-}
-
-/**
- * Describes the single edit between two strings, or null if they are more
- * (or less) than one edit apart. Used to tell a dropped or swapped letter
- * from a substituted one, which are judged differently.
- */
-function singleEdit(typed, answer) {
-  if (typed === answer) return null;
-
-  if (typed.length === answer.length) {
-    const diff = [];
-    for (let i = 0; i < typed.length; i++) {
-      if (typed[i] !== answer[i]) diff.push(i);
-      if (diff.length > 2) return null;
-    }
-    if (diff.length === 1) {
-      return { kind: "substitute", from: typed[diff[0]], to: answer[diff[0]] };
-    }
-    // Two letters the wrong way round, e.g. "linconl" for "lincoln"
-    if (diff.length === 2 && diff[1] === diff[0] + 1 &&
-        typed[diff[0]] === answer[diff[1]] &&
-        typed[diff[1]] === answer[diff[0]]) {
-      return { kind: "transpose" };
-    }
-    return null;
-  }
-
-  // One is a letter longer: it has to read the same with that letter taken out
-  const longer  = typed.length > answer.length ? typed : answer;
-  const shorter = typed.length > answer.length ? answer : typed;
-  if (longer.length - shorter.length !== 1) return null;
-
-  let i = 0;
-  while (i < shorter.length && longer[i] === shorter[i]) i++;
-  for (let j = i; j < shorter.length; j++) {
-    if (longer[j + 1] !== shorter[j]) return null;
-  }
-  return { kind: typed.length > answer.length ? "insert" : "delete" };
-}
-
 /** Damerau-Levenshtein: edits apart, counting a swap of two letters as one. */
 function editDistance(a, b) {
   const grid = [];
@@ -2289,32 +2465,97 @@ function editDistance(a, b) {
 
 // Below three letters a single typo is most of the word, so nothing is offered
 const MIN_FORGIVEN_LENGTH = 3;
-// Long answers can carry two slips and still clearly be the same word
-const TWO_SLIP_LENGTH = 8;
+// A whole phrase never gets more than this many slips, however long it is
+const PHRASE_MAX_EDITS = 4;
 
-/** Is this typed value one honest slip away from this accepted spelling? */
-function isNearMiss(typed, accepted) {
-  if (typed.length < MIN_FORGIVEN_LENGTH || accepted.length < MIN_FORGIVEN_LENGTH) {
-    return false;
-  }
+/**
+ * How many edits (a missing, extra or wrong letter, or two letters swapped)
+ * a typed answer may be from the accepted one and still count as a slip.
+ * Judged on the spaces-closed strings, by the LONGER of the two.
+ *   one word     1–4 letters → 1,  5–8 → 2,  9 or more → 3
+ *   several words up to 4 across the whole phrase, but never more than a
+ *                 quarter of its letters — otherwise a short phrase like
+ *                 "New York" would swallow "Newark".
+ */
+function allowedEdits(typedKey, answerKey, isPhrase) {
+  const longest = Math.max(typedKey.length, answerKey.length);
+  if (isPhrase) return Math.max(1, Math.min(PHRASE_MAX_EDITS, Math.floor(longest / 4)));
+  if (longest <= 4) return 1;
+  if (longest <= 8) return 2;
+  return 3;
+}
 
-  const edit = singleEdit(typed, accepted);
-  if (edit) {
-    // A dropped, doubled or swapped letter always reads as a slip. A letter
-    // typed in place of another only does when the two sit together on the
-    // keyboard (or are both vowels) — otherwise it's likely a different word.
-    if (edit.kind !== "substitute") return true;
-    return plausibleSwap(edit.from, edit.to);
-  }
+/* British and American spellings. Players shouldn't lose a point (or be
+   "corrected") for the other side of the Atlantic, so both sides are folded
+   to one form before comparing: "Flavours" and "Flavors" are the same answer.
+   Only whole-word endings are touched, so "four", "hour" and "rise" are safe. */
+const SPELLING_RULES = [
+  [/^([a-z]{2,})our(s|ed|ing)?$/i, "$1or$2"],            // colour → color
+  [/^([a-z]{3,})is(e|es|ed|ing|ation|ations)$/i, "$1iz$2"], // organise → organize
+  [/^([a-z]{3,})yse(s|d)?$/i, "$1yze$2"],                // analyse → analyze
+  [/^([a-z]{3,}[bt])re(s)?$/i, "$1er$2"],                // centre → center
+  [/^([a-z]{2,}[aeiou])ll(ed|ing|er|ers)$/i, "$1l$2"]    // travelled → traveled
+];
 
-  // Longer answers get a little more room, as long as the shape still holds:
-  // same opening letter, near enough the same length.
-  if (accepted.length >= TWO_SLIP_LENGTH &&
-      typed[0] === accepted[0] &&
-      Math.abs(typed.length - accepted.length) <= 1) {
-    return editDistance(typed, accepted) <= 2;
+/** One word in its American spelling, or unchanged if no rule applies. */
+function americanWord(word) {
+  for (let i = 0; i < SPELLING_RULES.length; i++) {
+    if (SPELLING_RULES[i][0].test(word)) {
+      return word.replace(SPELLING_RULES[i][0], SPELLING_RULES[i][1]);
+    }
   }
-  return false;
+  return word;
+}
+
+/** An answer with every word in its American spelling (case kept). */
+function americanSpelling(text) {
+  return String(text).split(" ").map(americanWord).join(" ");
+}
+
+/** Does a typed value match any accepted spelling of this answer part? */
+function partAccepts(part, typed) {
+  const typedKey = despace(normalizeAnswer(americanSpelling(typed)));
+  return (part.answers || []).some(function (accepted) {
+    const tidy = normalizeAnswer(accepted);
+    return tidy === typed || despace(tidy) === despace(typed) ||
+           despace(normalizeAnswer(americanSpelling(accepted))) === typedKey;
+  });
+}
+
+/**
+ * The accepted spelling a typed value is clearly a slip of, as
+ * { text, distance }, or null when nothing is close enough — or when two
+ * different spellings are equally close, since guessing would be arbitrary.
+ * `text` keeps the accepted answer's own capitals, apostrophes and spacing.
+ */
+function closestAccepted(part, typed, otherAnswers) {
+  const typedKey = despace(typed);
+  if (typedKey.length < MIN_FORGIVEN_LENGTH) return null;
+  // Landing exactly on another question's answer isn't a typo
+  if (otherAnswers.some(function (other) { return despace(other) === typedKey; })) return null;
+
+  let best = null;
+  let tied = false;
+  (part.answers || []).forEach(function (accepted) {
+    const spellings = [accepted];
+    const american = americanSpelling(accepted);
+    if (american !== accepted) spellings.push(american);
+
+    spellings.forEach(function (text) {
+      const tidy = normalizeAnswer(text);
+      const key = despace(tidy);
+      if (key.length < MIN_FORGIVEN_LENGTH) return;
+      const distance = editDistance(typedKey, key);
+      if (distance === 0 || distance > allowedEdits(typedKey, key, tidy.indexOf(" ") !== -1)) return;
+      if (!best || distance < best.distance) {
+        best = { text: text, distance: distance, key: key };
+        tied = false;
+      } else if (distance === best.distance && key !== best.key) {
+        tied = true;
+      }
+    });
+  });
+  return best && !tied ? { text: best.text, distance: best.distance } : null;
 }
 
 /**
@@ -2334,33 +2575,13 @@ function acceptedAnswersInQuiz() {
   return all;
 }
 
-/** Does a typed value match any accepted spelling of this answer part? */
-function partAccepts(part, typed) {
-  return (part.answers || []).some(function (accepted) {
-    const tidy = normalizeAnswer(accepted);
-    return tidy === typed || despace(tidy) === despace(typed);
-  });
-}
-
 /**
  * The spelling this part was most likely reaching for, or "" if the typed
  * value isn't close enough to any of them to ask about.
  */
 function nearMissFor(part, typed, otherAnswers) {
-  if (otherAnswers.indexOf(typed) !== -1) return "";   // it's another answer, not a slip
-
-  let best = "";
-  let bestDistance = Infinity;
-  (part.answers || []).forEach(function (accepted) {
-    const tidy = normalizeAnswer(accepted);
-    if (!isNearMiss(typed, tidy)) return;
-    const distance = editDistance(typed, tidy);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = accepted;
-    }
-  });
-  return best;
+  const found = closestAccepted(part, typed, otherAnswers);
+  return found ? found.text : "";
 }
 
 /**
@@ -2393,8 +2614,98 @@ function matchParts(parts, typedValues) {
   return typedForPart;
 }
 
+/* ---- Correcting after a pause -------------------------------------------
+   When the player stops typing for AUTOCORRECT_PAUSE_MS, an answer that is
+   clearly a slip of an accepted one is swapped for it, in the accepted
+   answer's own capitals and punctuation. This only edits the box: nothing is
+   submitted, scored or advanced, and the player can keep editing. The
+   submit-time check below still works exactly as before.
+------------------------------------------------------------------------- */
+const AUTOCORRECT_PAUSE_MS = 700;
+
+/** Cancels every pending correction (new question, submit, skip). */
+function cancelAutocorrect() {
+  document.querySelectorAll("#answer-inputs input").forEach(function (input) {
+    clearTimeout(input._autocorrectTimer);
+    input._autocorrectTimer = null;
+  });
+}
+
+/** (Re)starts the wait for one box. */
+function scheduleAutocorrect(input) {
+  clearTimeout(input._autocorrectTimer);
+  const questionIndex = state.current;
+  input._autocorrectTimer = setTimeout(function () {
+    input._autocorrectTimer = null;
+    if (state.current !== questionIndex || !input.isConnected) return;
+    autocorrectBox(input);
+  }, AUTOCORRECT_PAUSE_MS);
+}
+
+/** Replaces this box's text with the accepted spelling, if one is clear. */
+function autocorrectBox(input) {
+  const q = state.questions[state.current];
+  if (!q || document.getElementById("q-type-text").hidden) return;
+  if (input.closest(".answer-slot").classList.contains("has-hint")) return;
+
+  const typed = normalizeAnswer(input.value);
+  if (!typed) input._autocorrected = null;     // starting over
+  if (!typed || state.declined.indexOf(typed) !== -1) return;
+
+  const parts = partsOf(q);
+  // What the other boxes already hold, so a part they've won isn't offered twice
+  const others = Array.prototype.filter.call(
+    document.querySelectorAll("#answer-inputs input"),
+    function (box) { return box !== input; }
+  ).map(function (box) { return normalizeAnswer(box.value); }).filter(Boolean);
+  const taken = matchParts(parts, others);
+
+  // Right letters, wrong spacing ("kingsspeech"): set it in the accepted
+  // answer's own form, "King's Speech". Only when one answer fits.
+  const respaced = [];
+  parts.forEach(function (part, p) {
+    if (taken[p] !== -1) return;
+    (part.answers || []).forEach(function (accepted) {
+      const tidy = normalizeAnswer(accepted);
+      if (despace(tidy) === despace(typed) && tidy !== typed && respaced.indexOf(accepted) === -1) {
+        respaced.push(accepted);
+      }
+    });
+  });
+  if (respaced.length === 1 && parts.every(function (part) {
+        return !(part.answers || []).some(function (a) { return normalizeAnswer(a) === typed; });
+      })) {
+    input.value = respaced[0];
+    input._autocorrected = respaced[0];
+    updateSubmitButton();
+    return;
+  }
+
+  // Already a valid spelling of some part: the player's own is kept
+  if (parts.some(function (part) { return partAccepts(part, typed); })) return;
+
+  const otherAnswers = acceptedAnswersInQuiz();
+  let best = null;
+  let tied = false;
+  parts.forEach(function (part, p) {
+    if (taken[p] !== -1) return;
+    const found = closestAccepted(part, typed, otherAnswers);
+    if (!found) return;
+    if (!best || found.distance < best.distance) { best = found; tied = false; }
+    else if (found.distance === best.distance && found.text !== best.text) tied = true;
+  });
+  if (!best || tied) return;
+
+  // Once corrected, a player who edits it back isn't fought over it again
+  if (input._autocorrected === best.text) return;
+  input._autocorrected = best.text;
+  input.value = best.text;
+  updateSubmitButton();
+}
+
 /** Runs when "SUBMIT" is pressed on a typed question. */
 function submitTypedAnswer() {
+  cancelAutocorrect();
   const q = state.questions[state.current];
   const parts = partsOf(q);
   const slots = Array.prototype.slice.call(document.querySelectorAll("#answer-inputs .answer-slot"));
@@ -2414,6 +2725,8 @@ function submitTypedAnswer() {
   playClickSound();
 
   const typed = filled.map(function (entry) { return entry.value; });
+  // Kept so the verdict screen can show it back to them
+  state.lastAnswer = typed.join("  +  ");
   const typedForPart = matchParts(parts, typed);
   const won = typedForPart.map(function (t) { return t !== -1; });
 
@@ -2478,6 +2791,7 @@ function dismissHint(slot, how) {
 
   if (how === "accepted") {
     slot.querySelector("input").value = hint.dataset.suggestion;
+    updateSubmitButton();        // a box that was empty now holds an answer
     playClickSound();
   } else {
     // Both a refusal and a retype retire the suggestion for this question,
@@ -2523,13 +2837,34 @@ function finishQuestion(outcome, earned, missed) {
   state.outcomes.push(outcome);
   if (state.quizMode !== "preview") recordRunProgress(state.outcomes.length);
 
-  if (outcome === "right") {
-    showCorrectScreen(earned, isLastQuestion);
-  } else if (outcome === "partial") {
-    showPartialScreen(earned, q, missed, isLastQuestion);
-  } else {
-    showWrongScreen(q, isLastQuestion);
-  }
+  showVerdictScreen(outcome, earned, q, missed, isLastQuestion);
+}
+
+/**
+ * Writes the rank on the results screen. A dash means there is no rank —
+ * a guest, or a preview — so the "#" and "TODAY" around it step aside
+ * rather than dressing a dash up as a position.
+ */
+function setResultRank(value) {
+  const el = document.getElementById("result-rank");
+  if (!el) return;
+  const text = String(value);
+  el.textContent = text;
+  const row = document.getElementById("result-rank-row");
+  if (row) row.classList.toggle("results__row--unranked", text === "—" || text === "…");
+}
+
+/**
+ * Writes a button's words, keeping the drawn play triangle in front of
+ * them. Buttons whose label changes go through here so the icon is never
+ * wiped out by a plain textContent assignment.
+ */
+function setButtonLabel(id, words, options) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  const icon = !options || options.icon !== false;
+  btn.innerHTML = icon ? '<span class="btn__ico" aria-hidden="true"></span>' : "";
+  btn.appendChild(document.createTextNode(words));
 }
 
 /** The answer parts as one line, e.g. "EIFFEL TOWER + STATUE OF LIBERTY". */
@@ -2537,47 +2872,131 @@ function describeParts(parts) {
   return parts.map(function (part) { return part.answers[0]; }).join("  +  ");
 }
 
-/** The green "CORRECT" screen. */
-function showCorrectScreen(pointsWon, isLastQuestion) {
-  setTotal("correct-total", state.points);
-  document.getElementById("btn-next-correct").textContent =
-    isLastQuestion ? "▶ SEE RESULTS" : "▶ NEXT QUESTION →";
+/* ---- The verdict screen ------------------------------------------------
+   One screen for all three outcomes. Everything that differs between them
+   is in this table, so "what does PARTLY RIGHT look like" is one place to
+   read and one place to change.
+   ------------------------------------------------------------------------ */
+const VERDICTS = {
+  right:   { word: "NAILED IT!",   mark: "✦", markClass: "",                     tone: "verdict--right" },
+  partial: { word: "PARTLY RIGHT", mark: "",  markClass: "verdict__mark--half",  tone: "verdict--partial" },
+  wrong:   { word: "NOT QUITE!",   mark: "",  markClass: "verdict__mark--x",     tone: "verdict--wrong" }
+};
 
-  showScreen("screen-correct");
-  greenFlash();
-  playCorrectSound();
-  countUpPoints(document.getElementById("correct-points"), pointsWon);
-}
+/**
+ * Shows the verdict for the question just answered.
+ *   outcome — "right", "partial" or "wrong"
+ *   pointsWon, question, missedParts, isLastQuestion — as finishQuestion has them
+ */
+function showVerdictScreen(outcome, pointsWon, question, missedParts, isLastQuestion, options) {
+  const restored = Boolean(options && options.restored);
+  const spec   = VERDICTS[outcome] || VERDICTS.wrong;
+  const screen = document.getElementById("screen-verdict");
+  const line   = document.getElementById("verdict-line");
+  const mark   = document.getElementById("verdict-mark");
 
-/** The "PARTLY RIGHT" screen: points for what they got, and what they missed. */
-function showPartialScreen(pointsWon, question, missedParts, isLastQuestion) {
-  const total = partsOf(question).length;
-  document.getElementById("partial-count").textContent = (total - missedParts.length) + " OF " + total;
-  document.getElementById("partial-missed").textContent = describeParts(missedParts);
+  // Status line
+  line.className = "verdict " + spec.tone;
+  mark.className = "verdict__mark " + spec.markClass;
+  mark.textContent = spec.mark;
+  document.getElementById("verdict-word").textContent = spec.word;
 
-  setTotal("partial-total", state.points);
-  document.getElementById("btn-next-partial").textContent =
-    isLastQuestion ? "▶ SEE RESULTS" : "▶ NEXT QUESTION →";
+  // The screen itself carries the outcome, so the stylesheet can key its
+  // entrance animations off one class instead of three screen ids.
+  screen.classList.remove("is-right", "is-partial", "is-wrong");
+  screen.classList.add("is-" + outcome);
 
-  showScreen("screen-partial");
-  playPartialSound();
-  countUpPoints(document.getElementById("partial-points"), pointsWon);
-}
+  // Points won — the zero on a wrong answer stays quiet
+  const pointsEl = document.getElementById("verdict-points");
+  pointsEl.classList.toggle("points--zero", pointsWon === 0);
 
-/** The pink "WRONG" screen, with the answer revealed. */
-function showWrongScreen(question, isLastQuestion) {
-  const answerEl = document.getElementById("wrong-answer");
-  answerEl.textContent = question.type === "mcq"
-    ? question.options[question.correct]
-    : describeParts(partsOf(question));
+  // Partly right: how much of it they got
+  const sub = document.getElementById("verdict-sub");
+  if (outcome === "partial") {
+    const total = partsOf(question).length;
+    sub.textContent = (total - missedParts.length) + " OF " + total + " CORRECT";
+    sub.hidden = false;
+  } else {
+    sub.hidden = true;
+  }
 
-  setTotal("wrong-total", state.points);
-  document.getElementById("btn-next-wrong").textContent =
-    isLastQuestion ? "▶ SEE RESULTS" : "▶ NEXT QUESTION →";
+  // What they said, and what was wanted. Nothing to reveal when they got
+  // the whole thing, so the panel goes entirely.
+  const reveal = document.getElementById("verdict-reveal");
+  if (outcome === "right") {
+    reveal.hidden = true;
+  } else {
+    const partial = outcome === "partial";
+    document.getElementById("verdict-tag").innerHTML =
+      (partial ? "ALMOST HAD IT! " : "HERE'S THE ANSWER ") + "<b>&gt;&gt;</b>";
+    document.getElementById("verdict-answer-label").textContent =
+      partial ? "YOU MISSED" : "THE ANSWER";
+    document.getElementById("verdict-answer").textContent = partial
+      ? describeParts(missedParts)
+      : (question.type === "mcq" ? question.options[question.correct]
+                                 : describeParts(partsOf(question)));
 
-  showScreen("screen-wrong");
-  shakeScreen("screen-wrong");
-  playWrongSound();
+    // Only worth showing when there is something to compare it against —
+    // and never on a partly right answer, where part of what they said was
+    // right and quoting it back reads as if it weren't.
+    const saidRow = document.getElementById("verdict-said-row");
+    const said = state.lastAnswer;
+    if (!partial && said) {
+      document.getElementById("verdict-said").textContent = said;
+      saidRow.hidden = false;
+    } else {
+      saidRow.hidden = true;
+    }
+    reveal.hidden = false;
+  }
+
+  setTotal("verdict-total", state.points);
+
+  // Where this leaves them in the run
+  const answered = state.outcomes.length;
+  const total = state.questions.length;
+  document.getElementById("verdict-progress").textContent =
+    answered + " OF " + total + " ANSWERED";
+
+  setButtonLabel("btn-verdict-next", isLastQuestion ? "SEE RESULTS" : "NEXT QUESTION");
+
+  // This verdict is where a refresh should come back to. The missed parts
+  // are kept as positions in the question's own list, since the parts
+  // themselves can't be written to storage and read back as the same things.
+  const allParts = partsOf(question);
+  state.runPhase = "verdict";
+  state.runVerdict = {
+    outcome: outcome,
+    earned: pointsWon,
+    missed: (missedParts || []).map(function (part) { return allParts.indexOf(part); })
+                               .filter(function (i) { return i !== -1; }),
+    last: state.lastAnswer || "",
+    isLast: isLastQuestion
+  };
+  saveRun();
+
+  // Coming back to a verdict after a refresh: it is already settled, so it
+  // is simply shown. Replaying the fanfare and the shake would be the game
+  // reacting to something the player did minutes ago.
+  if (restored) {
+    if (options && options.instant) activateScreen("screen-verdict");
+    else showScreen("screen-verdict");
+    pointsEl.textContent = "+" + pointsWon + " PTS";
+    return;
+  }
+
+  showScreen("screen-verdict");
+
+  if (outcome === "right") {
+    rightFlash();
+    playCorrectSound();
+  } else if (outcome === "partial") {
+    playPartialSound();
+  } else {
+    shakeScreen("screen-verdict");
+    playWrongSound();
+  }
+  countUpPoints(pointsEl, pointsWon);
 }
 
 /** Moves on to the next question, or to the results. */
@@ -2631,12 +3050,20 @@ async function showResults() {
   document.getElementById("result-score").textContent = state.points;
   document.getElementById("result-max").textContent = maxPossiblePoints();
   document.getElementById("result-time").textContent = timeDisplay.toUpperCase();
-  document.getElementById("result-rank").textContent = "…";   // until it's known
+  setResultRank("…");   // until it's known
 
   // Only an unsigned-in guest, on a real run, with a database to save
   // to, gets offered the chance to claim their score.
-  document.getElementById("results-guest-cta").hidden =
-    isPreview || Boolean(state.authUser) || !firebase.ready;
+  const guestCta = document.getElementById("results-guest-cta");
+  guestCta.hidden = isPreview || Boolean(state.authUser) || !firebase.ready;
+  // Signing in is the day's one unfinished piece of business for a guest,
+  // so while that panel is up it keeps the primary button to itself and
+  // SHARE steps back. Signed in, there is nothing left to claim and
+  // sharing becomes the thing to do next.
+  document.getElementById("btn-results-share")
+    .classList.toggle("btn--outline", !guestCta.hidden);
+  // Stays hidden until the write has actually gone through, below — a tick
+  // that appears before the save would be a promise the app can't keep.
   document.getElementById("results-guest-saved").hidden = true;
   // This is exactly when a guest may reach for SIGN IN, so have it ready.
   if (!document.getElementById("results-guest-cta").hidden) ensureAuth();
@@ -2647,18 +3074,27 @@ async function showResults() {
   playFanfareSound();
 
   if (isPreview) {
-    document.getElementById("result-rank").textContent = "—";
+    setResultRank("—");
     return;
   }
 
   // Saving and ranking happen after the screen is up, so a slow
   // connection never leaves the player staring at a blank screen.
   if (firebase.ready && state.authUser) {
+    const savedEl = document.getElementById("results-guest-saved");
     try {
       await withRetry(function () { return saveScoreToFirebase(state.myEntry); },
         { timeoutSeconds: 6, label: "saving the score" });
+      // Said plainly, because the whole point of signing in is that this
+      // run counts — and a signed-in player shouldn't have to check.
+      savedEl.textContent = "✓ SAVED TO YOUR ACCOUNT";
+      savedEl.classList.remove("results-guest__saved--failed");
+      savedEl.hidden = false;
     } catch (err) {
       console.warn("SideQues — score couldn't be saved.", err);
+      savedEl.textContent = "✕ COULDN'T SAVE THIS RUN — CHECK YOUR CONNECTION";
+      savedEl.classList.add("results-guest__saved--failed");
+      savedEl.hidden = false;
     }
   } else if (!firebase.ready) {
     saveTodayEntry(state.myEntry);     // sample list, when there's no database at all
@@ -2670,7 +3106,7 @@ async function showResults() {
   recordRunFinish(state.myEntry);
 
   const rows = await loadTodayRows();
-  document.getElementById("result-rank").textContent = rankIn(rows, state.myEntry);
+  setResultRank(rankIn(rows, state.myEntry));
 }
 
 
@@ -2680,7 +3116,7 @@ async function showResults() {
    people paste into chats — copied to the clipboard, or handed to the
    phone's own share sheet where there is one.
    ========================================================================= */
-const SHARE_EMOJI = { right: "⭐", partial: "🤏🏻", wrong: "💣" };
+const SHARE_EMOJI = { right: "⭐", partial: "🤏🏻", wrong: "💣", skipped: "⬜" };
 const SHARE_LINK = "https://sideques.vercel.app";
 
 function buildShareText(run) {
@@ -2717,6 +3153,7 @@ async function shareResult(btn) {
   const run = currentRun();
   if (!run) return;
   const text = buildShareText(run);
+  const hadIcon = Boolean(btn.querySelector(".btn__ico"));
   const original = btn.textContent;
 
   // Phones: the native share sheet. Cancelling it isn't an error.
@@ -2744,8 +3181,8 @@ async function shareResult(btn) {
     box.remove();
   }
 
-  btn.textContent = copied ? "✓ COPIED" : "COULDN'T COPY";
-  setTimeout(function () { btn.textContent = original; }, 1800);
+  btn.textContent = copied ? "✓ COPIED" : "✕ COULDN'T COPY";
+  setTimeout(function () { setButtonLabel(btn.id, original, { icon: hadIcon }); }, 1800);
 }
 
 
@@ -3026,13 +3463,13 @@ function isMyRow(row) {
 const BOARD_COLUMNS = {
   today:   { head: "<tr><th>#</th><th>NAME</th><th>PTS</th><th>TIME</th></tr>",
              main: function (r) { return r.points; }, extra: function (r) { return r.time_display; },
-             empty: "NOBODY HAS PLAYED YET TODAY" },
+             empty: "BE THE FIRST TO TAKE TODAY'S CHALLENGE!" },
   weekly:  { head: "<tr><th>#</th><th>NAME</th><th>PTS</th><th>DAYS</th></tr>",
              main: function (r) { return r.weekly_points; }, extra: function (r) { return r.weekly_games; },
-             empty: "NOBODY HAS PLAYED THIS WEEK" },
+             empty: "BE THE FIRST ON THIS WEEK'S BOARD!" },
   alltime: { head: "<tr><th>#</th><th>NAME</th><th>TOTAL</th><th>DAYS</th></tr>",
              main: function (r) { return r.total_points; }, extra: function (r) { return r.days_played; },
-             empty: "NO SCORES RECORDED YET" }
+             empty: "NO SCORES YET — BE THE FIRST ON THE BOARD!" }
 };
 
 async function renderLeaderboard() {
@@ -3072,6 +3509,14 @@ async function renderLeaderboard() {
 
     const name = document.createElement("td");
     name.textContent = row.name;
+    // Said in words as well as colour, so your own row is findable whether
+    // or not you can tell these two colours apart.
+    if (isMyRow(row)) {
+      const you = document.createElement("span");
+      you.className = "board__you";
+      you.textContent = "YOU";
+      name.appendChild(you);
+    }
 
     const main = document.createElement("td");
     main.textContent = cols.main(row);
@@ -3124,7 +3569,7 @@ function renderTopThree(allRows) {
   if (rows.length === 0) {
     const li = document.createElement("li");
     li.className = "top3__empty";
-    li.textContent = "NOBODY HAS PLAYED YET TODAY";
+    li.textContent = "BE THE FIRST TO TAKE TODAY'S CHALLENGE!";
     list.appendChild(li);
     return;
   }
@@ -3176,16 +3621,16 @@ function countUpPoints(element, target) {
 }
 
 /** A green wash over the glass, used when an answer is right. */
-function greenFlash() {
+function rightFlash() {
   const flash = document.getElementById("crt-flash");
   if (!flash) return;
-  flash.classList.add("crt__flash--green");
+  flash.classList.add("crt__flash--right");
   flash.classList.remove("is-active");
   void flash.offsetWidth;
   flash.classList.add("is-active");
   // Back to a white flash for ordinary screen changes
   setTimeout(function () {
-    flash.classList.remove("crt__flash--green");
+    flash.classList.remove("crt__flash--right");
   }, 400);
 }
 
@@ -3210,7 +3655,7 @@ function shakeScreen(id) {
  * Checks the typed name.
  * Returns the cleaned-up name, or null if it isn't usable (and shows why).
  */
-/** Runs when "READY TO EMBARK" is pressed. */
+/** Runs when "LET'S PLAY" is pressed. */
 function handleStart() {
   playClickSound();
 
@@ -3225,13 +3670,20 @@ function handleStart() {
   // A signed-in player plays as their Google name; a guest needs no name,
   // since nothing about their run is saved or ranked.
   state.playerName = state.authUser ? state.authUser.name : "GUEST";
+
+  // CONTINUE PLAYING: carry on from where they quit, rather than handing
+  // them the questions they have already answered a second time.
+  if (document.getElementById("btn-start").dataset.resume === "true") {
+    resumeQuiz(false);
+    return;
+  }
   startQuiz();
 }
 
 /** Fills in the "already played" block from the saved score. */
 let playedCountdownTimer = null;
 
-/** Ticks "COME BACK TOMORROW IN HH:MM:SS" down to 12am IST, then reloads
+/** Ticks "SAME TIME TOMORROW? HH:MM:SS" down to 12am IST, then reloads
  *  into the new day's quiz (only if the player is still on the front page). */
 function startPlayedCountdown() {
   clearInterval(playedCountdownTimer);
@@ -3299,6 +3751,13 @@ function prepareOpeningScreen(id) {
     const played = state.quizMode !== "preview" && hasPlayedToday();
     document.getElementById("cta-block").hidden = played;
     document.getElementById("played-block").hidden = !played;
+    // A run that was quit part-way: the button offers to pick it up rather
+    // than to start again, so the answered questions stay answered.
+    if (!played) {
+      const pending = state.quizMode === "preview" ? null : savedRun();
+      updateStartButton(pending);
+      fillTodayTeaser(pending);
+    }
     if (played) {
       fillPlayedBlock();
     } else {
@@ -3323,6 +3782,41 @@ function prepareOpeningScreen(id) {
   banner.hidden = note === "";
   // lets the stylesheet keep content clear of the banner
   document.getElementById("crt").classList.toggle("has-banner", note !== "");
+}
+
+/**
+ * One line above the play button saying what today's run actually is, so
+ * nobody has to press it to find out how long it takes or what it's worth.
+ */
+function fillTodayTeaser(run) {
+  const el = document.getElementById("today-teaser");
+  if (!el) return;
+  const count = state.questions.length;
+  if (!count) { el.hidden = true; return; }
+
+  if (run) {
+    // Picking up: where they got to matters more than what the day is worth
+    el.textContent = "Q." + String(run.current + 1).padStart(2, "0")
+      + " OF " + String(count).padStart(2, "0")
+      + " · " + run.points + (run.points === 1 ? " PT SO FAR" : " PTS SO FAR");
+  } else {
+    el.textContent = count + (count === 1 ? " QUESTION" : " QUESTIONS")
+      + " · " + maxPossiblePoints() + " PTS ON OFFER";
+  }
+  el.hidden = false;
+}
+
+/**
+ * The play button. It reads CONTINUE PLAYING when there is a run waiting to
+ * be picked up, and the press is routed to resumeQuiz() rather than to a
+ * fresh start — see handleStart().
+ */
+function updateStartButton(run) {
+  const btn = document.getElementById("btn-start");
+  if (!btn) return;
+  const resuming = Boolean(run);
+  btn.dataset.resume = resuming ? "true" : "";
+  setButtonLabel("btn-start", resuming ? "CONTINUE PLAYING" : "LET'S PLAY");
 }
 
 /**
@@ -3354,22 +3848,22 @@ function showSignedInState() {
   const who       = document.getElementById("cta-who");
   const startBtn  = document.getElementById("btn-start");
   const statsBtn  = document.getElementById("btn-stats");
-  const note      = document.getElementById("guest-note");
   if (!signInBtn) return;     // not on the player page
 
   // A device that was signed in last time almost certainly still is, but
-  // Firebase takes a moment to confirm it. Rather than flash SIGN IN and
-  // the guest warning at someone who is already signed in, both stay out
-  // of the way for that moment.
+  // Firebase takes a moment to confirm it. Rather than flash SIGN IN at
+  // someone who is already signed in, it stays out of the way for that
+  // moment.
   const pending = !authChecked && storageGet(KEY_HAS_ACCOUNT) === "true";
 
   signInBtn.hidden = signedIn || pending;
   who.hidden       = !signedIn;
   statsBtn.hidden  = !signedIn;
-  note.hidden      = signedIn || pending;
 
-  // Playing is only the primary action once there's an account behind it
-  startBtn.classList.toggle("btn--pink", !signedIn && !pending);
+  // Playing is the primary action either way: a guest can play too, and
+  // being asked to sign in before the game will let you start is the kind
+  // of gate that loses a daily player. (startBtn is left alone here.)
+  void startBtn;
 
   // Same STATS button on the "already played" block, since a signed-in
   // player can still want to check it after they've finished for the day.
@@ -3567,7 +4061,7 @@ async function openStats() {
   if (!data) {
     body.hidden = true;
     empty.hidden = false;
-    empty.textContent = "PLAY YOUR FIRST QUIZ TO START YOUR STATS";
+    empty.textContent = "YOUR STATS JOURNEY STARTS WITH YOUR FIRST QUIZ.";
     document.getElementById("stats-streakline").textContent = "";
     return;
   }
@@ -3599,11 +4093,16 @@ async function openStats() {
   renderStatsChart(data.history);
 }
 
-/** "2026-11-12" → "T" (the weekday's initial, for the chart's axis). */
+/**
+ * "2026-11-12" → "THU" (the weekday, for the chart's axis).
+ * Three letters, not one: a week of "S M T W T F S" has two T's and two
+ * S's, which is no help at all when the point of the chart is which day
+ * was which.
+ */
 function dayInitial(dateKey) {
   const parts = dateKey.split("-").map(Number);
   const day = new Date(parts[0], parts[1] - 1, parts[2]).getDay();
-  return ["S", "M", "T", "W", "T", "F", "S"][day];
+  return ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][day];
 }
 
 /**
@@ -3665,14 +4164,87 @@ function renderStatsChart(history) {
   });
 }
 
+/* ---- Modals -------------------------------------------------------------
+   All three popups (quit, how to play, your name) behave the same way:
+   opening one puts the keyboard inside it, Tab stays inside it, Escape
+   closes it — except the one popup with nothing to go back to, the
+   first-time name prompt — and closing it hands focus back to whatever
+   opened it. Only their contents differ.
+   ------------------------------------------------------------------------ */
+
+/** What Escape closes, per modal. One missing here can't be escaped. */
+const MODAL_CLOSERS = {
+  "exit-modal": function () { closeModal("exit-modal"); },
+  "info-modal": function () { closeInfoModal(); },
+  "name-modal": function () {
+    // The first time an account signs in there's no way past this but to
+    // choose a name, so Escape doesn't offer one either.
+    if (document.getElementById("btn-name-close").hidden) return;
+    closeNameModal();
+  }
+};
+
+let modalOpener = null;
+
+/** Everything inside an element that can take focus, in tab order. */
+function focusablesIn(root) {
+  return Array.prototype.filter.call(
+    root.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+    function (el) { return !el.hidden && !el.disabled && el.offsetParent !== null; }
+  );
+}
+
+/** Opens a modal and moves the keyboard into it. */
+function openModal(id, focusTarget) {
+  const modal = document.getElementById(id);
+  if (!modal) return;
+  modalOpener = document.activeElement;
+  modal.classList.add("is-active");
+  const target = focusTarget || focusablesIn(modal)[0];
+  if (target) target.focus();
+}
+
+/** Closes a modal and gives focus back to whatever opened it. */
+function closeModal(id) {
+  const modal = document.getElementById(id);
+  if (modal) modal.classList.remove("is-active");
+  if (modalOpener && document.contains(modalOpener)) modalOpener.focus();
+  modalOpener = null;
+}
+
+/** Escape closes the popup; Tab is kept inside it. */
+function handleModalKeys(event) {
+  const modal = document.querySelector(".modal-overlay.is-active");
+  if (!modal) return;
+
+  if (event.key === "Escape") {
+    const close = MODAL_CLOSERS[modal.id];
+    if (close) { event.preventDefault(); close(); }
+    return;
+  }
+
+  if (event.key !== "Tab") return;
+  const items = focusablesIn(modal);
+  if (items.length === 0) return;
+  const first = items[0];
+  const last  = items[items.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 function openInfoModal() {
-  document.getElementById("info-modal").classList.add("is-active");
+  openModal("info-modal");
 }
 
 /** Closing it — by the ✕ or after reading it the first time — is what
  *  marks it as seen, so it won't open on its own again on this device. */
 function closeInfoModal() {
-  document.getElementById("info-modal").classList.remove("is-active");
+  closeModal("info-modal");
   storageSet(KEY_INFO_SEEN, "true");
 }
 
@@ -3748,7 +4320,12 @@ async function init() {
     if (event.target === event.currentTarget) closeLightbox();
   });
   document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape") closeLightbox();
+    // The enlarged picture sits above the popups, so it answers first
+    if (event.key === "Escape" && !document.getElementById("lightbox").hidden) {
+      closeLightbox();
+      return;
+    }
+    handleModalKeys(event);
   });
   ["btn-results-share", "btn-played-share"].forEach(function (id) {
     const btn = document.getElementById(id);
@@ -3777,26 +4354,37 @@ async function init() {
     btn.addEventListener("click", goHome);
   });
 
+  // A refresh or a closed tab gives no warning, so the run is banked on the
+  // way out too. Without this the player would come back to the start of
+  // the question they were reading and lose the seconds spent on it.
+  window.addEventListener("pagehide", function () { saveRun(); });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") saveRun();
+  });
+
   // --- Quiz buttons ---
-  document.getElementById("btn-submit").addEventListener("click", submitTypedAnswer);
-  document.getElementById("btn-next-correct").addEventListener("click", advance);
-  document.getElementById("btn-next-wrong").addEventListener("click", advance);
-  document.getElementById("btn-next-partial").addEventListener("click", advance);
+  document.getElementById("btn-submit").addEventListener("click", function (event) {
+    if (event.currentTarget.dataset.mode === "skip") skipQuestion();
+    else submitTypedAnswer();
+  });
+  document.getElementById("btn-verdict-next").addEventListener("click", advance);
 
   // --- Quit confirmation ---
   document.getElementById("btn-exit").addEventListener("click", function () {
     playClickSound();
-    document.getElementById("exit-modal").classList.add("is-active");
+    // Opens on CONTINUE, not QUIT: the safe one is the one under your thumb
+    openModal("exit-modal", document.getElementById("btn-exit-cancel"));
   });
   document.getElementById("btn-exit-cancel").addEventListener("click", function () {
     playClickSound();
-    document.getElementById("exit-modal").classList.remove("is-active");
+    closeModal("exit-modal");
   });
   document.getElementById("btn-exit-confirm").addEventListener("click", function () {
     playClickSound();
-    document.getElementById("exit-modal").classList.remove("is-active");
+    closeModal("exit-modal");
     stopClock();       // the clock keeps running behind the confirmation screen
-    goHome();          // nothing has been saved yet, so quitting just discards the run
+    pauseRun();        // kept, not discarded: the front page offers to resume it
+    goHome();
   });
 
   // --- How to play ---
@@ -3847,6 +4435,15 @@ async function init() {
     startImagePreload();   // pictures download while the player reads the screen
   }
   showOpeningScreen();
+
+  // A run that was still live when the page went away — a refresh, or a tab
+  // restored by the browser. It goes straight back to where the player was,
+  // instead of offering them the front page and a second go at the quiz. A
+  // run they QUIT is paused, and waits behind CONTINUE PLAYING instead.
+  if (state.quizMode !== "preview" && !hasPlayedToday()) {
+    const live = savedRun();
+    if (live && !live.paused) await resumeQuiz(true);
+  }
 
   firebaseConnected.then(function () {
     refreshLiveNumbers();  // swaps the placeholders for the real numbers
