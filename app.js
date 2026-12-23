@@ -2880,7 +2880,7 @@ function describeParts(parts) {
 const VERDICTS = {
   right:   { word: "NAILED IT!",   mark: "✦", markClass: "",                     tone: "verdict--right" },
   partial: { word: "PARTLY RIGHT", mark: "",  markClass: "verdict__mark--half",  tone: "verdict--partial" },
-  wrong:   { word: "NOT QUITE!",   mark: "",  markClass: "verdict__mark--x",     tone: "verdict--wrong" }
+  wrong:   { word: "TOUGH ONE!",   mark: "",  markClass: "verdict__mark--x",     tone: "verdict--wrong" }
 };
 
 /**
@@ -2955,8 +2955,14 @@ function showVerdictScreen(outcome, pointsWon, question, missedParts, isLastQues
   // Where this leaves them in the run
   const answered = state.outcomes.length;
   const total = state.questions.length;
-  document.getElementById("verdict-progress").textContent =
-    answered + " OF " + total + " ANSWERED";
+  const pips = document.getElementById("verdict-progress");
+  pips.innerHTML = "";
+  for (let i = 0; i < total; i++) {
+    const pip = document.createElement("i");
+    if (i < answered) pip.className = "is-done";
+    pips.appendChild(pip);
+  }
+  pips.setAttribute("aria-label", answered + " of " + total + " answered");
 
   setButtonLabel("btn-verdict-next", isLastQuestion ? "SEE RESULTS" : "NEXT QUESTION");
 
