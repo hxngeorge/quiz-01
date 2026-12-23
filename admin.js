@@ -727,8 +727,8 @@ function renderBoard() {
 /** A run's questions at a glance, in the same marks the share card uses. */
 function outcomeDots(outcomes) {
   if (!Array.isArray(outcomes) || outcomes.length === 0) return '<span class="muted">—</span>';
-  const mark = { right: "&#9733;", partial: "&#9678;", wrong: "&#9679;" };
-  const tone = { right: "var(--ok-ink)", partial: "var(--warn-ink)", wrong: "var(--bad-ink)" };
+  const mark = { right: "&#9733;", partial: "&#9678;", wrong: "&#9679;", skipped: "&#9675;" };
+  const tone = { right: "var(--ok-ink)", partial: "var(--warn-ink)", wrong: "var(--bad-ink)", skipped: "var(--dim)" };
   return outcomes.map(function (o) {
     return '<span style="color:' + (tone[o] || "var(--dim)") + '" title="' + o + '">' +
            (mark[o] || "?") + "</span>";
@@ -1480,40 +1480,49 @@ function renderSpreadChart() {
     { label: "NOTHING", value: none, cls: "seg--wrong" }
   ];
   const total = runs.length;
-  let html = '<div style="margin-bottom:6px">' + horizontalBars(rows, total) + "</div>";
+  // Two columns on the wide card: overall on the left, the questions on the right
+  let html = '<div class="spread__col"><p class="chart-title" style="margin:0 0 8px">OVERALL</p>' +
+             horizontalBars(rows, total) + "</div>";
+  let foot = "";
 
   // --- part two: question by question ----------------------------------
   const withMarks = runs.filter(function (r) { return Array.isArray(r.outcomes) && r.outcomes.length; });
-  html += '<p class="chart-title" style="margin:18px 0 8px">BY QUESTION</p>';
+  html += '<div class="spread__col"><p class="chart-title" style="margin:0 0 8px">BY QUESTION</p>';
 
   if (withMarks.length === 0) {
     html += '<p class="chart-empty" style="padding:4px 0">Per-question results are recorded from now on. ' +
             "They'll appear here once someone finishes a run.</p>";
   } else {
     const count = Math.max.apply(null, withMarks.map(function (r) { return r.outcomes.length; }));
+    html += '<div class="spread__qs">';
     for (let q = 0; q < count; q++) {
       const marks = withMarks.map(function (r) { return r.outcomes[q]; }).filter(Boolean);
       const right = marks.filter(function (m) { return m === "right"; }).length;
       const partial = marks.filter(function (m) { return m === "partial"; }).length;
       const wrong = marks.filter(function (m) { return m === "wrong"; }).length;
-      html += '<p class="chart-sub" style="margin:0 0 4px">QUESTION 0' + (q + 1) + " &middot; " +
-              (marks.length ? Math.round((right / marks.length) * 100) : 0) + "% fully correct</p>";
-      html += '<div style="margin-bottom:10px">' + horizontalBars([
+      const skipped = marks.filter(function (m) { return m === "skipped"; }).length;
+      html += '<div class="spread__q"><p class="chart-sub" style="margin:0 0 4px">QUESTION 0' + (q + 1) + " &middot; " +
+              (marks.length ? Math.round((right / marks.length) * 100) : 0) + "% fully correct</p>" +
+              horizontalBars([
         { label: "RIGHT", value: right, cls: "seg--right" },
         { label: "PART", value: partial, cls: "seg--partial" },
-        { label: "WRONG", value: wrong, cls: "seg--wrong" }
+        { label: "WRONG", value: wrong, cls: "seg--wrong" },
+        { label: "SKIPPED", value: skipped, cls: "seg--none" }
       ], marks.length) + "</div>";
     }
+    html += "</div>";
     if (withMarks.length < runs.length) {
-      html += '<p class="chart-sub" style="margin:8px 0 0">Based on ' + withMarks.length +
-              " of " + runs.length + " runs — the rest finished before this was switched on.</p>";
+      foot += '<p class="chart-sub" style="margin:0">Based on ' + withMarks.length +
+              " of " + runs.length + " runs \u2014 the rest finished before this was switched on.</p>";
     }
   }
+  html += "</div>";
 
-  html += '<div class="legend">' +
+  html += '<div class="spread__foot">' + foot + '<div class="legend" style="margin-top:0">' +
     '<span><i style="background:var(--ok-ink)"></i>right</span>' +
     '<span><i style="background:var(--warn-ink)"></i>partly right</span>' +
-    '<span><i style="background:var(--bad-ink)"></i>wrong</span></div>';
+    '<span><i style="background:var(--bad-ink)"></i>wrong</span>' +
+    '<span><i style="background:var(--line)"></i>skipped</span></div></div>';
 
   el.innerHTML = html;
 }
