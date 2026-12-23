@@ -53,10 +53,10 @@
           <!-- Background decoration: pixel stars + floating icons -->
           <div class="crt__stars" aria-hidden="true"></div>
           <div class="crt__deco" aria-hidden="true">
-            <span class="deco deco--block deco--green">?</span>
-            <span class="deco deco--block deco--pink">!</span>
-            <span class="deco deco--text text-green">+</span>
-            <span class="deco deco--text text-pink">✦</span>
+            <span class="deco deco--block deco--white">?</span>
+            <span class="deco deco--block deco--white">!</span>
+            <span class="deco deco--text">+</span>
+            <span class="deco deco--text">✦</span>
           </div>
 
           <div class="crt__inner">
@@ -87,6 +87,9 @@
                   <div class="onboard__head">
                     <h1 class="title">SideQues<span class="title__cursor"></span></h1>
                     <p class="boot__status" id="boot-status" role="status">LOADING<span class="boot__dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
+                    <!-- Only shown if the game can't start: telling someone
+                         to reload is no use without something to press. -->
+                    <button class="btn btn--outline" id="btn-boot-retry" hidden><span class="btn__ico" aria-hidden="true"></span>TRY AGAIN</button>
                   </div>
                 </div>
               </section>
@@ -101,12 +104,12 @@
                   </div>
 
                   <div class="frame">
-                    <span class="tag">NO QUIZ TODAY <b>&gt;&gt;</b></span>
-                    <p class="played__score">CHECK BACK LATER</p>
-                    <p class="played__note">TODAY'S QUESTIONS AREN'T LIVE YET</p>
+                    <span class="tag">NO QUIZ JUST YET! <b>&gt;&gt;</b></span>
+                    <p class="played__score">YOUR NEXT CHALLENGE IS ON ITS WAY.</p>
+                    <p class="played__note" id="no-quiz-note">FRESH QUESTIONS LAND AT MIDNIGHT</p>
                   </div>
 
-                  <button class="btn btn--pink" id="btn-noquiz-leaderboard">▷ LEADERBOARD</button>
+                  <button class="btn btn--outline" id="btn-noquiz-leaderboard">▷ LEADERBOARD</button>
                 </div>
               </section>
 
@@ -119,26 +122,26 @@
                     <p class="pill" id="today-date">MON 09 NOV 2026</p>
                   </div>
 
-                  <!-- Not played yet today: signed out, the primary action is
-                       signing in, playing anyway the quieter one. Signing in
-                       flips that round and adds STATS — see
-                       showSignedInState() in app.js. Hidden instead once
-                       today's run is done — see prepareOpeningScreen(). -->
+                  <!-- Not played yet today. Playing is always the one
+                       primary action — signing in is a quieter choice
+                       underneath it, since a guest can play too. Signing in
+                       swaps that row for STATS — see showSignedInState() in
+                       app.js. The whole block is hidden instead once today's
+                       run is done — see prepareOpeningScreen(). -->
                   <div class="cta" id="cta-block">
-                    <button class="btn" id="btn-signin">▶ SIGN IN WITH GOOGLE</button>
+                    <!-- What today's run is, before committing to it -->
+                    <p class="cta__teaser" id="today-teaser" hidden>—</p>
+
+                    <button class="btn" id="btn-start"><span class="btn__ico" aria-hidden="true"></span>LET'S PLAY</button>
+
+                    <div class="btn-row cta__secondary">
+                      <button class="btn btn--ghost" id="btn-signin">SIGN IN TO SAVE YOUR SCORE / STREAK</button>
+                      <button class="btn btn--ghost" id="btn-stats" hidden>◆ STATS</button>
+                    </div>
 
                     <p class="cta__who" id="cta-who" hidden>
                       SIGNED IN AS <b id="signed-in-name">—</b> ·
                       <button class="linkbtn" id="btn-signout">SIGN OUT</button>
-                    </p>
-
-                    <div class="btn-row">
-                      <button class="btn btn--pink" id="btn-start">▶ READY TO EMBARK</button>
-                      <button class="btn btn--pink" id="btn-stats" hidden>◆ STATS</button>
-                    </div>
-
-                    <p class="cta__note" id="guest-note">
-                      Sign in to save your score and streak.
                     </p>
                   </div>
 
@@ -150,21 +153,21 @@
                        page — see fillPlayedBlock() in app.js. -->
                   <div class="cta" id="played-block" hidden>
                     <div class="frame">
-                      <span class="tag">COME BACK TOMORROW IN <b id="played-countdown">--:--:--</b></span>
+                      <span class="tag">SAME TIME TOMORROW? <b id="played-countdown">--:--:--</b></span>
                       <p class="played__score" id="played-score">—</p>
                       <p class="played__time" id="played-time"></p>
                       <div class="played__share" id="played-share-row" hidden>
-                        <button class="btn btn--pink" id="btn-played-share">▶ SHARE</button>
+                        <button class="btn btn--outline" id="btn-played-share"><span class="btn__ico" aria-hidden="true"></span>SHARE</button>
                       </div>
                     </div>
                     <!-- FULL LEADERBOARD already lives in the top-3 panel
                          below, so this is STATS alone — only shown once
                          signed in, since a guest has none to see. -->
                     <div class="results-guest" id="played-guest-cta" hidden>
-                      <button class="btn btn--ghost" id="btn-played-signin">▶ SIGN IN TO SAVE THIS SCORE</button>
+                      <button class="btn btn--ghost" id="btn-played-signin"><span class="btn__ico" aria-hidden="true"></span>SIGN IN TO SAVE THIS SCORE</button>
                     </div>
                     <div class="btn-row" id="played-btn-row" hidden>
-                      <button class="btn btn--pink" id="btn-played-stats">◆ STATS</button>
+                      <button class="btn btn--outline" id="btn-played-stats">◆ STATS</button>
                     </div>
                   </div>
 
@@ -194,7 +197,7 @@
                   <!-- Top bar: which question, progress dots, running clock -->
                   <div class="q-head">
                     <div class="qbar">
-                      <span class="qbar__num" id="q-counter">Q.01 / 03</span>
+                      <span class="qbar__num" id="q-counter">Q.01 / 05</span>
                       <span class="qbar__dots" id="q-dots" aria-hidden="true">●○○</span>
                       <span class="qbar__time"><b id="q-timer">00:00</b></span>
                     </div>
@@ -203,16 +206,20 @@
 
                   <!-- Group 1: the question and its picture stay together -->
                   <div class="q-group">
-                    <p class="q-points" id="q-points">★ 0 PTS</p>
+                    <!-- What this question is worth, and how many answers it
+                         wants: both read before the question, as one line. -->
+                    <div class="q-worth">
+                      <p class="q-points" id="q-points">★ 0 PTS</p>
+                      <p class="q-hint" id="q-hint" hidden></p>
+                    </div>
                     <h2 class="question" id="q-text">—</h2>
-                    <p class="q-hint" id="q-hint" hidden></p>
 
                     <!-- Optional picture for this question (from the Sheet's
                          image column). Hidden when there isn't one. -->
                     <figure class="q-image" id="q-image" hidden>
                       <img id="q-image-img" alt="Picture for this question" decoding="async">
                       <button class="zoom-btn" id="q-image-zoom" type="button" aria-label="Enlarge picture" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6M10 7v6M7 10h6"/></svg></button>
-                      <figcaption class="q-image__fail" id="q-image-fail" hidden>IMAGE UNAVAILABLE</figcaption>
+                      <figcaption class="q-image__fail" id="q-image-fail" hidden>THIS VISUAL DIDN'T MAKE IT.</figcaption>
                     </figure>
 
                     <!-- Optional clip for this question (from the Sheet's audio
@@ -236,7 +243,7 @@
                               allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
                               sandbox="allow-scripts allow-same-origin allow-presentation"
                               allowfullscreen></iframe>
-                      <figcaption class="q-media__fail" id="q-media-fail" hidden>CLIP UNAVAILABLE</figcaption>
+                      <figcaption class="q-media__fail" id="q-media-fail" hidden>THIS CLIP DIDN'T MAKE IT.</figcaption>
                     </figure>
                   </div>
 
@@ -247,70 +254,64 @@
                       <!-- One box per answer part; app.js builds them -->
                       <div class="answer-inputs" id="answer-inputs"></div>
                       <p class="msg-error" id="answer-error"></p>
-                      <button class="btn" id="btn-submit">▶ SUBMIT</button>
                     </div>
 
                     <!-- Multiple choice: filled in by app.js -->
                     <div class="options" id="q-type-mcq" hidden></div>
+
+                    <!-- Under both kinds of question. It reads SKIP until a
+                         typed answer exists, then SUBMIT — see updateSubmitButton().
+                         On a multiple-choice question there is nothing to type
+                         (tapping an option answers), so there it stays SKIP. -->
+                    <button class="btn" id="btn-submit"><span class="btn__ico" aria-hidden="true"></span>SUBMIT</button>
                   </div>
                 </div>
               </section>
 
-              <!-- ── SCREEN 3: CORRECT ── -->
-              <section class="screen screen--verdict" id="screen-correct">
+              <!-- ── SCREEN 3: THE VERDICT ──
+                   Right, partly right and wrong are the same screen: the
+                   same pieces, in the same places, every time. Only the
+                   status line, the colour and what's revealed change — so
+                   after the first question a player already knows where to
+                   look for the score and where the NEXT button will be.
+                   Filled in by showVerdictScreen() in app.js. -->
+              <section class="screen screen--verdict" id="screen-verdict" aria-live="polite">
                 <div class="stack">
-                  <div class="verdict verdict--right">
+                  <div class="verdict" id="verdict-line">
                     <span class="verdict__burst" aria-hidden="true"></span>
-                    <span class="verdict__mark" aria-hidden="true">✦</span>
-                    <span class="verdict__word">CORRECT</span>
-                    <span class="verdict__mark" aria-hidden="true">✦</span>
+                    <span class="verdict__mark" id="verdict-mark" aria-hidden="true"></span>
+                    <span class="verdict__word" id="verdict-word">—</span>
                   </div>
 
-                  <p class="points" id="correct-points">+0 PTS</p>
-                  <p class="total">TOTAL <b id="correct-total">0</b> PTS</p>
-                  <button class="btn" id="btn-next-correct">▶ NEXT QUESTION →</button>
-                </div>
-              </section>
+                  <p class="points" id="verdict-points">+0 PTS</p>
 
-              <!-- ── SCREEN 3b: PARTLY RIGHT ──
-                   Some answer parts right, some missed. -->
-              <section class="screen screen--verdict" id="screen-partial">
-                <div class="stack">
-                  <div class="verdict verdict--partial">
-                    <span class="verdict__mark verdict__mark--half" aria-hidden="true"></span>
-                    <span class="verdict__word">PARTLY RIGHT</span>
+                  <!-- Partly right only: how much of it they got -->
+                  <p class="verdict__sub" id="verdict-sub" hidden></p>
+
+                  <!-- What they said and what was wanted. Hidden when they
+                       got the whole thing — there's nothing to reveal. -->
+                  <div class="frame reveal" id="verdict-reveal" hidden>
+                    <span class="tag" id="verdict-tag">THE ANSWER WAS <b>&gt;&gt;</b></span>
+                    <dl class="reveal__list">
+                      <div class="reveal__row" id="verdict-said-row" hidden>
+                        <dt>YOU SAID</dt>
+                        <dd class="reveal__answer reveal__answer--said" id="verdict-said">—</dd>
+                      </div>
+                      <div class="reveal__row">
+                        <dt id="verdict-answer-label">THE ANSWER</dt>
+                        <dd class="reveal__answer" id="verdict-answer">—</dd>
+                      </div>
+                    </dl>
                   </div>
 
-                  <p class="points" id="partial-points">+0 PTS</p>
-                  <p class="total"><b id="partial-count">1 OF 2</b> CORRECT</p>
+                  <p class="total">TOTAL <b id="verdict-total">0</b> PTS</p>
 
-                  <div class="frame reveal">
-                    <span class="tag">YOU MISSED <b>&gt;&gt;</b></span>
-                    <p class="reveal__answer" id="partial-missed">—</p>
-                  </div>
+                  <!-- Where this leaves them in the run: the question screen's
+                       own progress, kept on screen instead of disappearing
+                       between every question. -->
+                  <p class="verdict__progress" id="verdict-progress"></p>
 
-                  <p class="total">TOTAL <b id="partial-total">0</b> PTS</p>
-                  <button class="btn" id="btn-next-partial">▶ NEXT QUESTION →</button>
-                </div>
-              </section>
-
-              <!-- ── SCREEN 4: WRONG ── -->
-              <section class="screen screen--verdict" id="screen-wrong">
-                <div class="stack">
-                  <div class="verdict verdict--wrong">
-                    <span class="verdict__mark verdict__mark--x" aria-hidden="true"></span>
-                    <span class="verdict__word">WRONG</span>
-                  </div>
-
-                  <p class="points points--zero">+0 PTS</p>
-
-                  <div class="frame reveal">
-                    <span class="tag">THE ANSWER WAS <b>&gt;&gt;</b></span>
-                    <p class="reveal__answer" id="wrong-answer">—</p>
-                  </div>
-
-                  <p class="total">TOTAL <b id="wrong-total">0</b> PTS</p>
-                  <button class="btn" id="btn-next-wrong">▶ NEXT QUESTION →</button>
+                  <button class="btn" id="btn-verdict-next"><span class="btn__ico" aria-hidden="true"></span>NEXT QUESTION</button>
                 </div>
               </section>
 
@@ -323,7 +324,7 @@
                   <h2 class="banner">══ GAME COMPLETE ══</h2>
 
                   <div class="frame results">
-                    <span class="tag">YOUR RUN <b>&gt;&gt;</b></span>
+                    <span class="tag">YOUR DAILY RUN <b>&gt;&gt;</b></span>
 
                     <dl class="results__list">
                       <div class="results__row">
@@ -334,24 +335,33 @@
                         <dt>YOUR TIME</dt>
                         <dd id="result-time">0M 0S</dd>
                       </div>
-                      <div class="results__row">
+                      <div class="results__row" id="result-rank-row">
                         <dt>YOUR RANK</dt>
-                        <dd class="results__rank">#<b id="result-rank">—</b> TODAY</dd>
+                        <!-- "#" and "TODAY" are hidden by CSS when there is no
+                             rank to show, so a guest sees a plain dash rather
+                             than "#— TODAY". -->
+                        <dd class="results__rank"><i>#</i><b id="result-rank">—</b><i> TODAY</i></dd>
                       </div>
                     </dl>
                   </div>
 
-                  <!-- Guests only: this run wasn't saved, but it still can be.
-                       Hidden the moment it's claimed, or if already signed in. -->
-                  <div class="results-guest" id="results-guest-cta" hidden>
-                    <p class="cta__note">Playing as a guest — this run wasn't saved.</p>
-                    <button class="btn btn--ghost" id="btn-results-signin">▶ SIGN IN TO SAVE THIS SCORE</button>
+                  <!-- Guests only: this run wasn't saved, but it still can
+                       be. This is the one moment a player stands to lose
+                       something, so it's a panel and the primary action —
+                       not a grey line of small print. Hidden the moment
+                       it's claimed, or if already signed in. -->
+                  <div class="frame notice results-guest" id="results-guest-cta" hidden>
+                    <span class="tag">NOT SAVED YET <b>&gt;&gt;</b></span>
+                    <p class="notice__text">This run only exists on this screen. Sign in and it's yours — score, rank and streak.</p>
+                    <button class="btn" id="btn-results-signin"><span class="btn__ico" aria-hidden="true"></span>SIGN IN TO SAVE THIS SCORE</button>
                   </div>
+
+                  <!-- Signed in: the opposite reassurance, in the same slot -->
                   <p class="results-guest__saved" id="results-guest-saved" hidden>✓ SAVED TO YOUR ACCOUNT</p>
 
                   <div class="btn-row">
-                    <button class="btn btn--pink" id="btn-results-share">▶ SHARE</button>
-                    <button class="btn" id="btn-results-leaderboard">▶ SEE LEADERBOARD</button>
+                    <button class="btn btn--outline" id="btn-results-share"><span class="btn__ico" aria-hidden="true"></span>SHARE</button>
+                    <button class="btn btn--outline" id="btn-results-leaderboard"><span class="btn__ico" aria-hidden="true"></span>SEE LEADERBOARD</button>
                   </div>
                   </div>
 
@@ -414,10 +424,10 @@
                   </div>
 
                   <p class="stats-empty" id="stats-empty" hidden>
-                    PLAY YOUR FIRST QUIZ TO START YOUR STATS
+                    YOUR STATS JOURNEY STARTS WITH YOUR FIRST QUIZ.
                   </p>
 
-                  <button class="btn btn--pink" data-home>◄ HOME</button>
+                  <button class="btn btn--outline" data-home>◄ HOME</button>
                 </div>
               </section>
 
@@ -437,10 +447,10 @@
                       <thead id="board-head"></thead>
                       <tbody id="board-body"></tbody>
                     </table>
-                    <p class="board__empty" id="board-empty" hidden>NOBODY HAS PLAYED YET TODAY</p>
+                    <p class="board__empty" id="board-empty" hidden>BE THE FIRST TO TAKE TODAY'S CHALLENGE!</p>
                   </div>
 
-                  <button class="btn btn--pink" data-home>◄ HOME</button>
+                  <button class="btn btn--outline" data-home>◄ HOME</button>
                 </div>
               </section>
 
@@ -452,33 +462,33 @@
           <div class="crt__flash" id="crt-flash"></div>
 
           <!-- Quit confirmation. Sits above everything else on the glass. -->
-          <div class="modal-overlay" id="exit-modal">
+          <div class="modal-overlay" id="exit-modal" role="dialog" aria-modal="true" aria-labelledby="exit-modal-title">
             <div class="frame modal-box">
               <span class="tag">CONFIRM <b>&gt;&gt;</b></span>
-              <h2 class="modal-title">QUIT THE GAME?</h2>
+              <h2 class="modal-title" id="exit-modal-title">QUIT THE GAME?</h2>
               <p class="modal-sub">Your points for today will be lost and can't be recovered.</p>
               <div class="btn-row">
-                <button class="btn" id="btn-exit-cancel">▶ CONTINUE</button>
-                <button class="btn btn--pink" id="btn-exit-confirm">✕ QUIT</button>
+                <button class="btn" id="btn-exit-cancel"><span class="btn__ico" aria-hidden="true"></span>CONTINUE</button>
+                <button class="btn btn--outline" id="btn-exit-confirm">✕ QUIT</button>
               </div>
             </div>
           </div>
 
           <!-- How to play. Opens on its own the first time this device ever
                loads the game, and any time after from the info icon. -->
-          <div class="modal-overlay" id="info-modal">
+          <div class="modal-overlay" id="info-modal" role="dialog" aria-modal="true" aria-label="How to play">
             <div class="frame modal-box modal-box--info">
               <button class="icon-btn modal-close" id="btn-info-close" aria-label="Close">✕</button>
               <span class="tag">HOW TO PLAY <b>&gt;&gt;</b></span>
               <div class="info-scroll">
                 <h3 class="info-heading">THE RULES</h3>
-                <p>Five new questions, the same for everyone, every day. Answer all five to finish today's run — one attempt per day.</p>
+                <p>A fresh set of questions, the same for everyone, every day. Answer them all to finish today's run — one attempt per day.</p>
 
                 <h3 class="info-heading">POINTS</h3>
                 <p>Each question shows its own points before you answer. Some questions have several parts worth points separately — get one part right and you still earn its share, even if you miss the rest.</p>
 
                 <h3 class="info-heading">LEADERBOARD</h3>
-                <p><b>TODAY</b> ranks everyone who's played today, ties broken by whoever finished fastest. <b>ALL TIME</b> adds up every day you've played.</p>
+                <p><b>TODAY</b> ranks everyone who's played today, ties broken by whoever finished fastest. <b>WEEKLY</b> adds up the last seven days. <b>ALL TIME</b> adds up every day you've played.</p>
 
                 <h3 class="info-heading">SIGNING IN <span class="info-dot" title="Signing in is what ties a score to you, on any device you play from.">i</span></h3>
                 <p class="info-note">Sign in with Google to save your streaks across devices. Playing as a guest is totally fine too, but it just won't be saved.</p>
@@ -491,7 +501,7 @@
                leaderboard. Opens on its own the first time an account ever
                signs in — see maybeShowNameSetup() in app.js — and again any
                time after from the SIGNING IN section above. -->
-          <div class="modal-overlay" id="name-modal">
+          <div class="modal-overlay" id="name-modal" role="dialog" aria-modal="true" aria-labelledby="name-modal-title">
             <div class="frame modal-box">
               <button class="icon-btn modal-close" id="btn-name-close" aria-label="Close" hidden>✕</button>
               <span class="tag">YOUR NAME <b>&gt;&gt;</b></span>
@@ -503,23 +513,41 @@
                 <input class="input" id="name-input" type="text" maxlength="24" autocomplete="off" placeholder="YOUR NAME">
                 <p class="msg-error" id="name-error"></p>
               </div>
-              <button class="btn btn--pink" id="btn-name-save">✔ SAVE</button>
+              <button class="btn btn--outline" id="btn-name-save">✔ SAVE</button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Deck under the screen (hidden on phones) -->
+      <!-- Deck under the screen. Kept on phones too (in a compact form),
+           so the bottom of a phone screen still reads as a TV unit. -->
       <div class="tv__deck" aria-hidden="true">
+        <!-- Stickers: the name on a strip of masking tape (how you labelled
+             a VHS), with an arcade FREE PLAY badge stuck over its end. -->
         <div class="tv__stickers">
-          <div class="sticker-tape">SideQues<small>daily ch. · 5 questions</small></div>
-          <div class="sticker-dot sticker-dot--pink">PLAY<br>DAILY</div>
-          <div class="sticker-dot sticker-dot--green sticker-dot--star"></div>
+          <span class="stk stk--round">
+            <span class="stk__face">
+              <!-- 100-unit disc: the game's ★ fills the middle 65 (tips on
+                   r=32.5), the ring text sits in a band from r=37.5 out to
+                   about r=43.5, and a keyline at r=47 marks the edge. -->
+              <svg class="stk__badge" viewBox="0 0 100 100" focusable="false">
+                <defs><path id="stk-ring" d="M50 12.5a37.5 37.5 0 1 1 0 75a37.5 37.5 0 1 1 0-75"/></defs>
+                <circle class="stk__keyline" cx="50" cy="50" r="47"/>
+                <text class="stk__ring"><textPath href="#stk-ring" textLength="231" lengthAdjust="spacing">FREE PLAY · FREE PLAY · FREE PLAY ·</textPath></text>
+                <polygon class="stk__star" points="50,17.5 58.35,38.51 80.91,39.96 63.51,54.39 69.1,76.29 50,64.2 30.9,76.29 36.49,54.39 19.09,39.96 41.65,38.51"/>
+              </svg>
+            </span>
+            <span class="stk__flap"></span>
+          </span>
+          <span class="stk stk--tape">
+            <span class="stk__face">SideQues<svg class="stk__scrawl" viewBox="0 0 100 10" preserveAspectRatio="none" focusable="false"><path d="M1 6.5C18 3.5 34 8.5 52 5.5S82 3 99 6"/></svg></span>
+            <span class="stk__flap"></span>
+          </span>
         </div>
         <div class="tv__right">
           <div class="tv__knobs">
             <div class="tv__led"></div>
-            <div class="tv__knob tv__knob--pink"></div>
+            <div class="tv__knob tv__knob--primary"></div>
             <div class="tv__knob tv__knob--white"></div>
           </div>
         </div>
@@ -538,8 +566,13 @@
       var status = document.getElementById("boot-status");
       var boot = document.getElementById("screen-boot");
       if (!status || !boot || !boot.classList.contains("is-active")) return;   // already started fine
-      status.textContent = "COULDN'T START THE QUIZ — TRY RELOADING THE PAGE";
+      status.textContent = "THAT DIDN'T LOAD. LET'S TRY ONCE MORE.";
       status.classList.add("boot__status--error");
+      var retry = document.getElementById("btn-boot-retry");
+      if (retry) {
+        retry.hidden = false;
+        retry.onclick = function () { window.location.reload(); };
+      }
     }
     window.addEventListener("error", bootFailed);        // app.js crashed while starting
     setTimeout(bootFailed, 15000);                       // ...or never got going at all
